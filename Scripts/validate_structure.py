@@ -3,6 +3,7 @@
 from pathlib import Path
 import json
 import re
+import struct
 import xml.etree.ElementTree as ET
 root = Path(__file__).resolve().parents[1]
 text = (root/'QuietFootball.xcodeproj/project.pbxproj').read_text()
@@ -43,6 +44,12 @@ for obj in objects.values():
         built += [references[objects[item]['fileRef']]['path'] for item in obj['files']]
 assert sorted(built)==sorted(actual)
 assert len(built)==len(set(built))
+assets=root/'iOS/Assets.xcassets/AppIcon.appiconset'
+icon_data=(assets/'AppIcon.png').read_bytes()
+assert icon_data[:8]==b'\x89PNG\r\n\x1a\n'
+assert struct.unpack('>II',icon_data[16:24])==(1024,1024)
+assert json.loads((assets/'Contents.json').read_text())['images'][0]['filename']=='AppIcon.png'
+assert 'ASSETCATALOG_COMPILER_APPICON_NAME' in text
 scheme=ET.parse(root/'QuietFootball.xcodeproj/xcshareddata/xcschemes/QuietFootball.xcscheme')
 assert len(scheme.findall('.//TestableReference'))==2
 for ref in scheme.findall('.//BuildableReference'): assert ref.attrib['BlueprintIdentifier'] in objects

@@ -34,12 +34,15 @@ def frameworks(name, links): return add(name, f'isa = PBXFrameworksBuildPhase; b
 app_fw = frameworks('app-frameworks', [core_link])
 test_fw = frameworks('test-frameworks', [core_test_link])
 ui_fw = frameworks('ui-frameworks', [])
-resources = add('resources', 'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
+assets_path = 'iOS/Assets.xcassets'
+assets_ref = add(assets_path, f'isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = {quoted(assets_path)}; sourceTree = SOURCE_ROOT;')
+assets_build = add('build:'+assets_path, f'isa = PBXBuildFile; fileRef = {assets_ref};')
+resources = add('resources', f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({assets_build},); runOnlyForDeploymentPostprocessing = 0;')
 app_product = add('app-product', 'isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuietFootball.app; sourceTree = BUILT_PRODUCTS_DIR;')
 test_product = add('test-product', 'isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuietFootballTests.xctest; sourceTree = BUILT_PRODUCTS_DIR;')
 ui_product = add('ui-product', 'isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuietFootballUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;')
 products = add('products-group', f'isa = PBXGroup; children = {rawlist([app_product,test_product,ui_product])}; name = Products; sourceTree = "<group>";')
-main_group = add('main-group', f'isa = PBXGroup; children = {rawlist(file_refs+[products])}; sourceTree = "<group>";')
+main_group = add('main-group', f'isa = PBXGroup; children = {rawlist(file_refs+[assets_ref,products])}; sourceTree = "<group>";')
 def configurations(label, settings):
     ids=[]
     for config in ['Debug','Release']:
@@ -53,7 +56,7 @@ def configurations(label, settings):
         ids.append(add(label+config, f'isa = XCBuildConfiguration; buildSettings = {{ {content} }}; name = {config};'))
     return add(label+'config-list', f'isa = XCConfigurationList; buildConfigurations = {rawlist(ids)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
 project_cfg = configurations('project', {'SDKROOT':'iphoneos','IPHONEOS_DEPLOYMENT_TARGET':'17.0', 'SWIFT_VERSION':'5.0','CLANG_ENABLE_MODULES':'YES','SWIFT_STRICT_CONCURRENCY':'complete'})
-app_cfg = configurations('app', {'PRODUCT_NAME':'$(TARGET_NAME)','PRODUCT_BUNDLE_IDENTIFIER':'com.example.quietfootball','GENERATE_INFOPLIST_FILE':'YES','INFOPLIST_KEY_CFBundleDisplayName':'静球','INFOPLIST_KEY_LSApplicationCategoryType':'public.app-category.sports','INFOPLIST_KEY_UILaunchScreen_Generation':'YES','INFOPLIST_KEY_UIApplicationSceneManifest_Generation':'YES','INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents':'YES','INFOPLIST_KEY_UISupportedInterfaceOrientations':'UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight','TARGETED_DEVICE_FAMILY':'1,2','MARKETING_VERSION':'0.1.0','CURRENT_PROJECT_VERSION':'1','CODE_SIGN_STYLE':'Automatic','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO'})
+app_cfg = configurations('app', {'PRODUCT_NAME':'$(TARGET_NAME)','PRODUCT_BUNDLE_IDENTIFIER':'com.example.quietfootball','GENERATE_INFOPLIST_FILE':'YES','INFOPLIST_KEY_CFBundleDisplayName':'静球','INFOPLIST_KEY_LSApplicationCategoryType':'public.app-category.sports','INFOPLIST_KEY_UILaunchScreen_Generation':'YES','INFOPLIST_KEY_UIApplicationSceneManifest_Generation':'YES','INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents':'YES','INFOPLIST_KEY_UISupportedInterfaceOrientations':'UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight','TARGETED_DEVICE_FAMILY':'1,2','MARKETING_VERSION':'0.1.0','CURRENT_PROJECT_VERSION':'1','ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','CODE_SIGN_STYLE':'Automatic','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO'})
 test_cfg = configurations('tests', {'PRODUCT_NAME':'$(TARGET_NAME)','PRODUCT_BUNDLE_IDENTIFIER':'com.example.quietfootball.tests','GENERATE_INFOPLIST_FILE':'YES','TEST_HOST':'$(BUILT_PRODUCTS_DIR)/QuietFootball.app/QuietFootball','BUNDLE_LOADER':'$(TEST_HOST)','TARGETED_DEVICE_FAMILY':'1,2','CODE_SIGN_STYLE':'Automatic'})
 ui_cfg = configurations('ui-tests', {'PRODUCT_NAME':'$(TARGET_NAME)','PRODUCT_BUNDLE_IDENTIFIER':'com.example.quietfootball.uitests','GENERATE_INFOPLIST_FILE':'YES','TEST_TARGET_NAME':'QuietFootball','TARGETED_DEVICE_FAMILY':'1,2','CODE_SIGN_STYLE':'Automatic'})
 app_target = add('app-target', f'isa = PBXNativeTarget; buildConfigurationList = {app_cfg}; buildPhases = {rawlist([app_src,app_fw,resources])}; buildRules = (); dependencies = (); name = QuietFootball; packageProductDependencies = ({product},); productName = QuietFootball; productReference = {app_product}; productType = "com.apple.product-type.application";')

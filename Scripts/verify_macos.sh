@@ -8,7 +8,7 @@ finish() {
     result=$?
     trap - EXIT
     if [[ "$result" -eq 0 ]]; then
-        printf '自动构建和测试已通过。截图仍需人工验收；不代表真机或 TestFlight 已完成。\n' > TestResults/STATUS.txt
+        printf '自动构建和测试已通过。新 SDK 画面仍需人工核对；不代表真机或 TestFlight 已完成。\n' > TestResults/STATUS.txt
     else
         printf '未通过。退出码：%s；停止阶段：%s。不能视为 iOS 验证完成。\n' "$result" "$phase" > TestResults/STATUS.txt
     fi
@@ -77,4 +77,4 @@ if len(images)<11:
     raise SystemExit(f'预期至少 11 张截图，实际 {len(images)}。请检查 UI 测试附件导出。')
 print(f'原生截图已导出：{len(images)} 张。')
 PY
-echo "自动验证通过。接下来人工核对真实画面，再准备真机安装；本次没有签名或上传 TestFlight。"
+echo "自动验证通过。本次没有签名或上传 TestFlight。"

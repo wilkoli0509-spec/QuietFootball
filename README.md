@@ -7,16 +7,16 @@
 
 - 已编写 SwiftUI App Shell、比赛首页、五大联赛积分榜、比赛详情、关注页面及本地收藏。
 - 已提供可直接打开的 Xcode 工程、共享 Scheme、本地 Swift Package 和 17 个 XCTest 测试方法（含 3 个原生页面验收测试）。
-- 已通过 Linux 可运行的工程结构静态检查；**未验证 Swift 编译、XCTest 执行或 SwiftUI Preview 渲染**。交付环境没有 Swift、Xcode 或模拟器，不能将静态检查视为编译通过。
-- 此交付是待 Mac 验收的 Phase 1 源码，不能视为已验证可发布的 App。
+- 已在 GitHub Actions 的 macOS / Xcode 16.4 / iOS 18.6 模拟器完成原生编译、17 个测试与 11 张截图导出；产品经理已确认当前画面可进入真机内测准备。
+- TestFlight 签名及上传尚未执行，不能视为可安装或可发布的 App；Apple Developer Program 会员尚未开通。
 
 ## 在 Mac 上打开
 
-1. 使用支持 iOS 17 SDK 的 Xcode 15 或更新版本，并安装一个 iOS 17+ 模拟器。
+1. 使用 Xcode 26 或更新版本，并安装一个 iOS 17+ 模拟器；上传 App Store Connect 必须使用 iOS 26 SDK 或更新版本。
 2. 打开 `QuietFootball.xcodeproj`，选择共享 Scheme `QuietFootball`。
 3. 选择 iPhone 模拟器并运行。模拟器无需填写 Team；真机运行需设置自己的签名 Team / Bundle Identifier。
 4. 无第三方 Swift 包、无 API Key、无服务端启动步骤。FootballCore 是本地 package。
-5. 命令行完整检查：`bash Scripts/verify_macos.sh`。脚本依次运行核心测试、模拟器构建、App 层及 UI 测试，并导出原生截图。远程验证采用 Xcode 16+ 的截图导出工具。
+5. 命令行完整检查：`bash Scripts/verify_macos.sh`。脚本依次运行核心测试、模拟器构建、App 层及 UI 测试，并导出原生截图。
 6. 在 Xcode Canvas 打开 `AppShell.swift`、`MatchesView.swift`、`StandingsView.swift`、`MatchDetailView.swift`、`FollowingView.swift` 检查 `#Preview`；参考 `Docs/Validation.md`。
 
 ## 项目结构
@@ -43,7 +43,7 @@ QuietFootball/
 │   ├── Architecture.md
 │   ├── BackendPlan.md
 │   └── Validation.md
-└── .github/workflows/ios.yml     # Mac 构建与测试；未在本次交付执行
+└── .github/workflows/            # Mac 验证和手动 TestFlight 上传
 ```
 
 ## 本阶段范围
@@ -77,6 +77,6 @@ QuietFootball/
 
 ## 2026-09-29：进入原生测试版准备阶段
 
-页面方向已获得产品确认，当前不追加新功能。已增加手动触发的 macOS 验证、原生 UI 测试、运行日志、截图导出与离线画面审核页。只有连接代码仓库并真正运行远程任务后，才能给出编译 / 测试结果；当前均未运行。工作流不在每次 push 自动启动，避免未经检查就消耗构建额度。
+页面方向已获得产品确认，当前不追加新功能。GitHub Actions 第 5 次运行（commit `8f1b4e2`）通过原生构建、17 个测试和 11 张截图导出。现在准备 Xcode 26 验证与手动 TestFlight 上传，仍需实际运行验证。工作流不在每次 push 自动启动。
 
-新增详细阶段状态见 `Docs/NativeMilestone.md`。模拟器输出无法直接安装在 iPhone；签名及 TestFlight 是模拟器验证通过后的单独步骤。
+阶段记录见 `Docs/NativeMilestone.md`；会员开通和真机安装步骤见 `Docs/TestFlightSetup.md`。模拟器输出无法直接安装在 iPhone。
