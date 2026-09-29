@@ -19,6 +19,14 @@ final class NativeAcceptanceTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+    private func revealText(_ title: String) {
+        let label = app.staticTexts[title]
+        for _ in 0..<6 {
+            if label.exists { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(label.waitForExistence(timeout: 5), "未找到详情内容：\(title)")
+    }
     func testMatchDatesDetailAndStandings() {
         launch()
         XCTAssertTrue(app.segmentedControls.buttons["今天"].isSelected)
@@ -31,13 +39,15 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(app.buttons["match-3010"].waitForExistence(timeout: 10))
         capture("03-tomorrow")
         app.buttons["match-3010"].tap()
-        XCTAssertTrue(app.staticTexts["首发阵容暂未公布"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["比赛详情"].waitForExistence(timeout: 10))
+        revealText("首发阵容暂未公布")
         capture("04-pregame-detail")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.segmentedControls.buttons["今天"].tap()
         XCTAssertTrue(app.buttons["match-2010"].waitForExistence(timeout: 10))
         app.buttons["match-2010"].tap()
-        XCTAssertTrue(app.staticTexts["比赛事件"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["比赛详情"].waitForExistence(timeout: 10))
+        revealText("比赛事件")
         capture("05-live-detail")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["英超积分榜"].tap()
