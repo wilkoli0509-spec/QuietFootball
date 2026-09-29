@@ -25,21 +25,27 @@ phase="工程结构与核心单元测试"
 python3 Scripts/validate_structure.py
 swift test
 if [[ -z "${SIMULATOR_ID:-}" ]]; then
+    SDK_MAJOR="$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)"
     SIMULATOR_ID="$(xcrun simctl list devices available -j | python3 -c '
 import json, re, sys
+sdk_major = int(sys.argv[1])
 items = []
 for runtime, devices in json.load(sys.stdin)["devices"].items():
     version = re.search(r"iOS-(\d+)", runtime)
     if version and int(version.group(1)) >= 17:
         for device in devices:
             if device.get("isAvailable") and device["name"].startswith("iPhone"):
-                items.append((int(version.group(1)), device["name"], device["udid"]))
+                major = int(version.group(1))
+                items.append((major == sdk_major, major, device["name"], device["udid"]))
 if not items:
     sys.exit("请先安装 iOS 17+ 的 iPhone 模拟器运行时。")
-print(sorted(items, reverse=True)[0][2])
-')"
+print(sorted(items, reverse=True)[0][3])
+' "$SDK_MAJOR")"
 fi
 printf 'Simulator: %s\n' "$SIMULATOR_ID"
+phase="模拟器启动"
+xcrun simctl boot "$SIMULATOR_ID" || true
+xcrun simctl bootstatus "$SIMULATOR_ID" -b
 phase="原生 App 编译"
 xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball \
     -destination "platform=iOS Simulator,id=${SIMULATOR_ID}" \
