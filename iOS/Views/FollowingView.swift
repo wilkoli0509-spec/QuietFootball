@@ -8,9 +8,9 @@ struct FollowingView: View {
     var isActive = true
     @StateObject private var model = ResourceViewModel<[FootballMatch]>()
     @State private var showTeams = false
-    @State private var detailID: Int?
+    @State private var isVisible = true
     @Environment(\.scenePhase) private var scenePhase
-    private var taskKey: String { "\(isActive)-\(favorites.teamIDs.sorted())-\(scenePhase)-\(detailID ?? 0)-\(showTeams)" }
+    private var taskKey: String { "\(isActive)-\(isVisible)-\(favorites.teamIDs.sorted())-\(scenePhase)-\(showTeams)" }
     var body: some View {
         VStack(spacing: 0) {
             MockNotice()
@@ -24,7 +24,7 @@ struct FollowingView: View {
                 } else if let matches = model.value, !matches.isEmpty {
                     Section("近 7 天及未来 7 天") {
                         ForEach(matches) { match in
-                            Button { detailID = match.id } label: {
+                            NavigationLink(value: match.id) {
                                 MatchRow(match: match, localization: dependencies.localization, showDate: true)
                                     .foregroundStyle(.primary)
                             }.buttonStyle(.plain)
@@ -40,9 +40,11 @@ struct FollowingView: View {
         .sheet(isPresented: $showTeams) {
             NavigationStack { TeamSelectionView(dependencies: dependencies, favorites: favorites) }
         }
-        .navigationDestination(item: $detailID) { MatchDetailView(id: $0, dependencies: dependencies, isActive: isActive) }
+        .navigationDestination(for: Int.self) { MatchDetailView(id: $0, dependencies: dependencies, isActive: isActive) }
+        .onAppear { isVisible = true }
+        .onDisappear { isVisible = false }
         .task(id: taskKey) {
-            guard isActive, scenePhase == .active, detailID == nil, !showTeams else { return }
+            guard isActive, isVisible, scenePhase == .active, !showTeams else { return }
             await reload(clear: true)
             while !Task.isCancelled && !favorites.teamIDs.isEmpty {
                 let live = model.value?.contains { $0.status.isLive } ?? false
