@@ -7,7 +7,7 @@
 - iOS 18.6 模拟器的原生画面和导航已由产品经理确认可进入下一步；细节待后续打磨。
 - 工程已加入临时 App 图标和手动触发的 TestFlight 上传工作流；图标可以在正式品牌确定后替换。
 - Apple Developer Program 尚未开通，故无法签名上传，也没有可安装邀请。
-- App Store Connect 自 2026-04-28 起要求上传使用 Xcode 26 / iOS 26 SDK。验证与上传工作流已改用 macOS 26；Xcode 26 的实际运行结果需另行核实。
+- App Store Connect 自 2026-04-28 起要求上传使用 Xcode 26 / iOS 26 SDK。验证工作流已在 Xcode 26.6 / iOS 26 模拟器通过 17 项测试及 11 张截图；签名上传仍须会员开通后实测。
 
 ## 产品经理现在需要完成的一步
 
@@ -17,7 +17,7 @@
 
 1. 在 Apple Developer / App Store Connect 注册唯一 Bundle ID，并建立“静球”iOS App 记录。记录中的 Bundle ID 必须与打包输入一致。此操作固定首个 App 身份，先由产品经理确认账号归属。
 2. 在 App Store Connect 的“用户和访问 > 集成”生成具有必要权限的团队 API Key，记下 Issuer ID 与 Key ID，下载一次 `.p8`。在 GitHub 仓库 Settings > Secrets and variables > Actions 中设置 `APPLE_TEAM_ID`、`ASC_ISSUER_ID`、`ASC_KEY_ID`、`ASC_API_KEY_P8`。私钥只进入 GitHub Actions Secret，不进仓库和聊天。
-3. 运行仓库 Actions 的 **Native iPhone validation**，确认 Xcode 26 编译、17 个测试与截图导出；如 UI 因系统升级变化，核对差异。
+3. 工程方已经运行仓库 Actions 的 **Native iPhone validation**，确认 Xcode 26 编译、17 个测试与截图导出；后续改动仍应重跑。
 4. 手动运行 **TestFlight internal build**，填入已注册的 Bundle ID。工作流用 Xcode 26 云端签名、上传到 App Store Connect；不把签名包作为公开 GitHub 附件保存。
 5. 待 Apple 处理完构建，在 App Store Connect > TestFlight 将构建分配给内部测试人员。产品经理收到邀请后在 iPhone 安装 TestFlight，接受邀请并安装静球。
 
