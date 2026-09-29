@@ -6,7 +6,7 @@
 
 1. 在私有 GitHub 仓库 Actions 手动运行 **Unsigned iPhone and iPad preview**。它使用 Xcode 26 的 `generic/platform=iOS` Release 构建，不读取 Apple 凭据，也不上传 App Store Connect。
 2. 运行通过后下载 `QuietFootball-Unsigned-Device-IPA` 附件，解压得到 `QuietFootball-unsigned.ipa`。附件在仓库保留 7 天；它不是可直接安装的签名 App。
-3. iPhone 和 iPad 共用这个构建（工程支持两种设备类型），每台设备由用户分别在本机侧载。第一次实机失败时以 AltServer 的确切错误排查，不把云端构建通过等同于安装成功。
+3. iPhone 和 iPad 共用这个构建（工程支持两种设备类型），每台设备由用户分别在本机侧载。测试包名为 `com.wilkoli0509spec.quietfootball.preview`，以后转 TestFlight 可能采用不同包名，届时本机收藏不自动迁移。第一次实机失败时以 AltServer 的确切错误排查，不把云端构建通过等同于安装成功。
 
 ## 用户的 Windows 电脑
 
