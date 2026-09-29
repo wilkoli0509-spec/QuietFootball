@@ -1,0 +1,85 @@
+import SwiftUI
+import FootballCore
+
+@MainActor
+struct MatchDetailView: View {
+    let id: Int
+    let dependencies: AppDependencies
+    var isActive = true
+    @StateObject private var model = ResourceViewModel<MatchDetail>()
+    @Environment(\.scenePhase) private var scenePhase
+    private var l10n: FootballEntityLocalization { dependencies.localization }
+    var body: some View {
+        List {
+            MockNotice().listRowInsets(EdgeInsets())
+            if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
+            if let detail = model.value {
+                Section {
+                    VStack(spacing: 12) {
+                        HStack(alignment: .center) {
+                            Text(l10n.team(detail.match.home.name)).frame(maxWidth: .infinity)
+                            Text(detail.match.score.map { "\($0.home) : \($0.away)" } ?? "– : –")
+                                .font(.title.bold()).monospacedDigit().fixedSize()
+                            Text(l10n.team(detail.match.away.name)).frame(maxWidth: .infinity)
+                        }.multilineTextAlignment(.center)
+                        Text(l10n.status(detail.match.status, minute: detail.match.minute)).font(.subheadline)
+                        Text(FootballTime.date(detail.match.kickoff)).font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity).padding(.vertical, 10)
+                }
+                Section("比赛事件") {
+                    if detail.events.isEmpty { Text("暂无进球、红黄牌或换人事件").foregroundStyle(.secondary) }
+                    ForEach(detail.events) { event in
+                        HStack(alignment: .top, spacing: 12) {
+                            Text("\(event.minute)" + (event.addedMinute.map { "+\($0)" } ?? "") + "′")
+                                .monospacedDigit().frame(width: 45, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(l10n.event(event.kind)) · \(l10n.player(event.player))" + (event.kind == .substitution ? "（换下）" : ""))
+                                if let incoming = event.incomingPlayer {
+                                    Text("换上：\(l10n.player(incoming))").font(.caption)
+                                }
+                                Text(l10n.team(event.teamID == detail.match.home.id ? detail.match.home.name : detail.match.away.name))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.font(.subheadline).accessibilityElement(children: .combine)
+                    }
+                }
+                Section("首发阵容") {
+                    if detail.lineups.isEmpty { Text("首发阵容暂未公布").foregroundStyle(.secondary) }
+                    ForEach(detail.lineups, id: \.teamID) { lineup in
+                        Text(l10n.team(lineup.teamID == detail.match.home.id ? detail.match.home.name : detail.match.away.name) + " · " + lineup.formation)
+                            .font(.subheadline.weight(.semibold))
+                        ForEach(lineup.starters) { player in
+                            HStack {
+                                Text(l10n.player(player)); Spacer()
+                                Text(l10n.position(player.position)).foregroundStyle(.secondary)
+                            }.font(.subheadline)
+                        }
+                    }
+                }
+                Section("基础统计 · 主 / 客") {
+                    if detail.statistics.isEmpty { Text("暂无比赛统计").foregroundStyle(.secondary) }
+                    ForEach(detail.statistics) { statistic in
+                        HStack {
+                            Text("\(statistic.home)").frame(width: 40)
+                            Text(l10n.statistic(statistic.kind)).frame(maxWidth: .infinity)
+                            Text("\(statistic.away)").frame(width: 40)
+                        }.font(.subheadline).monospacedDigit().accessibilityElement(children: .combine)
+                    }
+                }
+            } else { LoadingOrEmpty(loading: model.isLoading, title: "暂无比赛详情", message: "请重试") }
+        }
+        .navigationTitle("比赛详情").navigationBarTitleDisplayMode(.inline)
+        .refreshable { await reload() }
+        .task(id: "\(scenePhase)-\(isActive)") {
+            guard isActive, scenePhase == .active else { return }
+            await reload()
+            while !Task.isCancelled {
+                let ttl = model.value.map { CachePolicy.matchTTL(status: $0.match.status) } ?? 45
+                do { try await Task.sleep(for: .seconds(ttl)) } catch { return }
+                await reload()
+            }
+        }
+    }
+    private func reload() async { await model.load { try await dependencies.provider.matchDetail(id: id) } }
+}
+#Preview("比赛详情") { NavigationStack { MatchDetailView(id: 2010, dependencies: .preview()) } }

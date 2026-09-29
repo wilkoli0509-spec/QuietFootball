@@ -1,0 +1,11 @@
+Native validation preparation · 2026-09-29
+
+PASS: PBX/Scheme references; 13 iOS sources; local Swift package; 3 Tabs; 5 leagues; no networking; 6 Preview declarations; 17 test declarations.
+NOT VERIFIED: Swift compilation, XCTest execution, Preview rendering, simulator behavior.
+
+Python / Bash syntax: passed
+Project regeneration: deterministic
+Empty screenshot review: truthfully reports unavailable
+verify_macos.sh: exit 2 at environment check (no Swift/Xcode)
+XCTest and native screenshots: NOT RUN
+GitHub connection: NOT CONFIRMED

@@ -1,0 +1,94 @@
+import SwiftUI
+import FootballCore
+
+@MainActor
+struct FollowingView: View {
+    let dependencies: AppDependencies
+    @ObservedObject var favorites: FavoritesStore
+    var isActive = true
+    @StateObject private var model = ResourceViewModel<[FootballMatch]>()
+    @State private var showTeams = false
+    @State private var detailID: Int?
+    @Environment(\.scenePhase) private var scenePhase
+    private var taskKey: String { "\(isActive)-\(favorites.teamIDs.sorted())-\(scenePhase)-\(detailID ?? 0)-\(showTeams)" }
+    var body: some View {
+        VStack(spacing: 0) {
+            MockNotice()
+            List {
+                if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
+                if favorites.teamIDs.isEmpty {
+                    ContentUnavailableView {
+                        Label("关注你的球队", systemImage: "star")
+                    } description: { Text("收藏保存在本机，随时查看球队近期比赛") }
+                    actions: { Button("选择球队") { showTeams = true } }
+                } else if let matches = model.value, !matches.isEmpty {
+                    Section("近 7 天及未来 7 天") {
+                        ForEach(matches) { match in
+                            Button { detailID = match.id } label: {
+                                MatchRow(match: match, localization: dependencies.localization, showDate: true)
+                                    .foregroundStyle(.primary)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                } else {
+                    LoadingOrEmpty(loading: model.isLoading, title: "近期暂无比赛", message: "已收藏球队在这段时间没有比赛")
+                }
+            }.refreshable { await reload() }
+        }
+        .navigationTitle("关注").navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("管理球队") { showTeams = true } }
+        .sheet(isPresented: $showTeams) {
+            NavigationStack { TeamSelectionView(dependencies: dependencies, favorites: favorites) }
+        }
+        .navigationDestination(item: $detailID) { MatchDetailView(id: $0, dependencies: dependencies, isActive: isActive) }
+        .task(id: taskKey) {
+            guard isActive, scenePhase == .active, detailID == nil, !showTeams else { return }
+            await reload(clear: true)
+            while !Task.isCancelled && !favorites.teamIDs.isEmpty {
+                let live = model.value?.contains { $0.status.isLive } ?? false
+                do { try await Task.sleep(for: .seconds(live ? 45 : 300)) } catch { return }
+                await reload()
+            }
+        }
+    }
+    private func reload(clear: Bool = false) async {
+        let ids = favorites.teamIDs
+        await model.load(clear: clear) {
+            guard !ids.isEmpty else { return [] }
+            return try await dependencies.provider.matches(in: FootballCalendar.followingWindow(relativeTo: Date()), teamIDs: ids)
+        }
+    }
+}
+@MainActor
+struct TeamSelectionView: View {
+    let dependencies: AppDependencies
+    @ObservedObject var favorites: FavoritesStore
+    @StateObject private var model = ResourceViewModel<[Team]>()
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        List {
+            if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
+            if let teams = model.value {
+                ForEach(LeagueID.allCases) { league in
+                    Section(dependencies.localization.league(league)) {
+                        ForEach(teams.filter { $0.leagueID == league }) { team in
+                            Button { favorites.toggle(team.id) } label: {
+                                HStack {
+                                    Text(dependencies.localization.team(team.name)).foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: favorites.teamIDs.contains(team.id) ? "star.fill" : "star")
+                                }
+                            }.accessibilityValue(favorites.teamIDs.contains(team.id) ? "已关注" : "未关注")
+                            .accessibilityIdentifier("favorite-team-\(team.id)")
+                        }
+                    }
+                }
+            } else if model.isLoading { ProgressView("加载球队") }
+        }
+        .navigationTitle("管理球队").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+        .task { await reload() }
+    }
+    private func reload() async { await model.load { try await dependencies.provider.teams() } }
+}
+#Preview("关注") { NavigationStack { FollowingView(dependencies: .preview(), favorites: AppDependencies.preview().favorites) } }
