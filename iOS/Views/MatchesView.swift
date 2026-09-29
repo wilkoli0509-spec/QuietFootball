@@ -8,10 +8,9 @@ struct MatchesView: View {
     @StateObject private var model = ResourceViewModel<[FootballMatch]>()
     @State private var selectedOffset = 0
     @State private var dayAnchor = Date()
-    @State private var detailID: Int?
-    @State private var leagueID: LeagueID?
+    @State private var isVisible = true
     @Environment(\.scenePhase) private var scenePhase
-    private var taskKey: String { "\(isActive)-\(selectedOffset)-\(scenePhase)-\(detailID ?? 0)-\(leagueID?.rawValue ?? 0)" }
+    private var taskKey: String { "\(isActive)-\(isVisible)-\(selectedOffset)-\(scenePhase)" }
     var body: some View {
         VStack(spacing: 0) {
             Picker("比赛日期", selection: $selectedOffset) {
@@ -26,14 +25,14 @@ struct MatchesView: View {
                         if !group.isEmpty {
                             Section {
                                 ForEach(group) { match in
-                                    Button { detailID = match.id } label: {
+                                    NavigationLink(value: match.id) {
                                         MatchRow(match: match, localization: dependencies.localization)
                                             .foregroundStyle(.primary)
                                     }.buttonStyle(.plain)
                                     .accessibilityIdentifier("match-\(match.id)")
                                 }
                             } header: {
-                                Button { leagueID = league } label: {
+                                NavigationLink(value: league) {
                                     HStack {
                                         Text(dependencies.localization.league(league)); Spacer()
                                         Text("积分榜"); Image(systemName: "chevron.right")
@@ -50,16 +49,18 @@ struct MatchesView: View {
         .toolbar {
             Menu("积分榜") {
                 ForEach(LeagueID.allCases) { league in
-                    Button(dependencies.localization.league(league)) { leagueID = league }
+                    NavigationLink(dependencies.localization.league(league), value: league)
                 }
             }
         }
         .navigationTitle("比赛")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $detailID) { MatchDetailView(id: $0, dependencies: dependencies, isActive: isActive) }
-        .navigationDestination(item: $leagueID) { StandingsView(leagueID: $0, dependencies: dependencies) }
+        .navigationDestination(for: Int.self) { MatchDetailView(id: $0, dependencies: dependencies, isActive: isActive) }
+        .navigationDestination(for: LeagueID.self) { StandingsView(leagueID: $0, dependencies: dependencies) }
+        .onAppear { isVisible = true }
+        .onDisappear { isVisible = false }
         .task(id: taskKey) {
-            guard isActive, scenePhase == .active, detailID == nil, leagueID == nil else { return }
+            guard isActive, isVisible, scenePhase == .active else { return }
             await reload(clear: true)
             while !Task.isCancelled {
                 let live = model.value?.contains { $0.status.isLive } ?? false
