@@ -1,6 +1,6 @@
 # 不付 Apple 年费的 Windows + iPhone / iPad 真机试装
 
-此流程只供本人短期体验当前 Mock 数据版本。仓库云端生成**未签名** iOS 安装包；用户在自己的 Windows 电脑上让 AltServer 以自己的 Apple Account 为自己的设备签名。未签名包直接传到手机无法打开，且此路径尚待首次实机验证。
+此流程只供本人短期体验当前 Mock 数据版本。仓库云端生成**未签名** iOS 安装包；用户在自己的 Windows 电脑上让 AltServer 以自己的 Apple Account 为自己的设备签名。未签名包直接传到手机无法打开，且此路径尚待首次实机验证。2026-09-29 的[第 2 次设备构建](https://github.com/wilkoli0509-spec/QuietFootball/actions/runs/36563714465)已成功，工程方检查了 IPA 的格式、包名、arm64 编译、最低系统版本及设备类型；这仍不能代替真实侧载结果。
 
 ## 工程侧
 
