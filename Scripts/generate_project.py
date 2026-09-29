@@ -46,7 +46,9 @@ def configurations(label, settings):
         combined=dict(settings)
         if label=='project':
             combined.update({'SWIFT_OPTIMIZATION_LEVEL':'-Onone' if config=='Debug' else '-O', 'DEBUG_INFORMATION_FORMAT':'dwarf' if config=='Debug' else 'dwarf-with-dsym'})
-            if config=='Debug': combined.update({'ENABLE_TESTABILITY':'YES', 'SWIFT_ACTIVE_COMPILATION_CONDITIONS':'DEBUG'})
+            # Match SwiftPM's active simulator architecture during Debug builds.
+            # Release retains the default full architecture set for distribution.
+            if config=='Debug': combined.update({'ENABLE_TESTABILITY':'YES', 'SWIFT_ACTIVE_COMPILATION_CONDITIONS':'DEBUG', 'ONLY_ACTIVE_ARCH':'YES'})
         content=' '.join(f'{k} = {quoted(v)};' for k,v in combined.items())
         ids.append(add(label+config, f'isa = XCBuildConfiguration; buildSettings = {{ {content} }}; name = {config};'))
     return add(label+'config-list', f'isa = XCConfigurationList; buildConfigurations = {rawlist(ids)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
