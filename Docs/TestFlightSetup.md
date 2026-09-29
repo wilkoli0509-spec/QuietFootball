@@ -9,9 +9,9 @@
 - Apple Developer Program 尚未开通，故无法签名上传，也没有可安装邀请。
 - App Store Connect 自 2026-04-28 起要求上传使用 Xcode 26 / iOS 26 SDK。验证工作流已在 Xcode 26.6 / iOS 26 模拟器通过 17 项测试及 11 张截图；签名上传仍须会员开通后实测。
 
-## 产品经理现在需要完成的一步
+## 未来转向 TestFlight 时
 
-用计划持有此 App 的 Apple Account 在 [Apple Developer Program 官方页面](https://developer.apple.com/programs/enroll/)开通会员。Apple 标价每年 99 美元，实际金额按地区显示。请保留账号控制权；不要在聊天中发送密码、双重验证代码或私钥。完成后告知工程方“会员已开通”。
+当前先走 [Windows 免费真机试装](FreeWindowsDeviceTest.md)，无需现在支付年费。将来需要 TestFlight 邀请和稳定分发时，再用计划持有此 App 的 Apple Account 在 [Apple Developer Program 官方页面](https://developer.apple.com/programs/enroll/)开通会员。Apple 标价每年 99 美元，实际金额按地区显示。请保留账号控制权；不要在聊天中发送密码、双重验证代码或私钥。
 
 ## 会员开通后的工程步骤
 

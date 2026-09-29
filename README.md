@@ -8,7 +8,7 @@
 - 已编写 SwiftUI App Shell、比赛首页、五大联赛积分榜、比赛详情、关注页面及本地收藏。
 - 已提供可直接打开的 Xcode 工程、共享 Scheme、本地 Swift Package 和 17 个 XCTest 测试方法（含 3 个原生页面验收测试）。
 - 已在 GitHub Actions 的 Xcode 16.4 / iOS 18.6 和 Xcode 26.6 / iOS 26 模拟器完成原生编译、17 个测试与 11 张截图导出；产品经理已确认前者画面可进入真机内测准备。新版系统的视觉细节留待后续打磨。
-- TestFlight 签名及上传尚未执行，不能视为可安装或可发布的 App；Apple Developer Program 会员尚未开通。
+- Apple Developer Program 会员尚未开通。当前准备免年费 Windows 侧载路径；未签名设备包仍需用户电脑在本机签名，不能直接安装。TestFlight 上传尚未执行。
 
 ## 在 Mac 上打开
 
@@ -79,4 +79,4 @@ QuietFootball/
 
 页面方向已获得产品确认，当前不追加新功能。GitHub Actions [第 6 次运行](https://github.com/wilkoli0509-spec/QuietFootball/actions/runs/36558019043)（commit `f759799`）用 Xcode 26.6 通过原生构建、17 个测试和 11 张截图导出。TestFlight 签名与上传尚未运行。工作流不在每次 push 自动启动。
 
-阶段记录见 `Docs/NativeMilestone.md`；会员开通和真机安装步骤见 `Docs/TestFlightSetup.md`。模拟器输出无法直接安装在 iPhone。
+阶段记录见 `Docs/NativeMilestone.md`；免年费 Windows 真机试装见 `Docs/FreeWindowsDeviceTest.md`，后续 TestFlight 见 `Docs/TestFlightSetup.md`。模拟器输出无法直接安装在 iPhone。

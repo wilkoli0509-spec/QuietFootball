@@ -1,0 +1,44 @@
+name: Unsigned iPhone and iPad preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quietfootball-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iPhone and iPad app without Apple credentials
+        run: |
+          set -euo pipefail
+          xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/QuietFootball.app"
+          test -f "$app/Info.plist"
+          test -f "$app/QuietFootball"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
+          lipo -archs "$app/QuietFootball" | grep -qw arm64
+          mkdir -p Preview/Payload
+          cp -R "$app" Preview/Payload/
+          (cd Preview && zip -qry QuietFootball-unsigned.ipa Payload)
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('Preview/QuietFootball-unsigned.ipa') as ipa:
+              paths = set(ipa.namelist())
+              assert 'Payload/QuietFootball.app/Info.plist' in paths
+              assert 'Payload/QuietFootball.app/QuietFootball' in paths
+              print(f'Unsigned device IPA packaged: {len(paths)} entries')
+          PY
+      - name: Save unsigned preview for local signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuietFootball-Unsigned-Device-IPA
+          path: Preview/QuietFootball-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
