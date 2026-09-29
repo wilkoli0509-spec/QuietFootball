@@ -7,7 +7,8 @@ GitHub Actions [第 5 次运行](https://github.com/wilkoli0509-spec/QuietFootba
 ## 节点 B：iPhone 可安装版进行中
 
 - 已增加 1024×1024 临时 App 图标及资源引用。它服务于内测包，正式品牌视觉可再修改。
-- 已将手动验证工作流改为 macOS 26，并准备手动 TestFlight 上传工作流，使用 Xcode 26 或更新版本。改动后的工作流尚待实际运行。
+- 已将手动验证工作流改为 macOS 26。GitHub Actions [第 6 次运行](https://github.com/wilkoli0509-spec/QuietFootball/actions/runs/36558019043) 使用 Xcode 26.6 / iOS 26 iPhone Air 模拟器，通过原生编译、17 项测试与 11 张截图导出；新系统浮动 Tab 栏的细节留待真机体验阶段观察。
+- 已准备手动 TestFlight 上传工作流；签名能力仍须会员开通后用实际账号验证。
 - 产品经理目前没有 Apple Developer Program 会员。签名、App Store Connect App 记录、上传、内部测试邀请和真机安装尚未完成。
 - 会员开通和后续步骤见 [TestFlightSetup.md](TestFlightSetup.md)。真实 iPhone 体验要检查找比赛、返回、滚动、收藏、重启和后台恢复。
 
