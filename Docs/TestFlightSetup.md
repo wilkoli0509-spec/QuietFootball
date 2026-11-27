@@ -11,7 +11,7 @@
 
 ## 未来转向 TestFlight 时
 
-当前先走 [Windows 免费真机试装](FreeWindowsDeviceTest.md)，无需现在支付年费。将来需要 TestFlight 邀请和稳定分发时，再用计划持有此 App 的 Apple Account 在 [Apple Developer Program 官方页面](https://developer.apple.com/programs/enroll/)开通会员。Apple 标价每年 99 美元，实际金额按地区显示。请保留账号控制权；不要在聊天中发送密码、双重验证代码或私钥。
+付费前完成模拟器验收和无签名设备归档检查，归档内应包含声明本机收藏用途的隐私清单。通过后，由负责人使用计划持有此 App 的 Apple Account 在 [Apple Developer Program 官方页面](https://developer.apple.com/programs/enroll/)开通会员。请保留账号控制权；不要在聊天中发送密码、双重验证代码或私钥。
 
 ## 会员开通后的工程步骤
 

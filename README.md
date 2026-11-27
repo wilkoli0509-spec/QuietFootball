@@ -8,7 +8,7 @@
 - 已编写 SwiftUI App Shell、比赛首页、五大联赛积分榜、比赛详情、关注页面及本地收藏。
 - 已提供可直接打开的 Xcode 工程、共享 Scheme、本地 Swift Package 和 17 个 XCTest 测试方法（含 3 个原生页面验收测试）。
 - 已在 GitHub Actions 的 Xcode 16.4 / iOS 18.6 和 Xcode 26.6 / iOS 26 模拟器完成原生编译、17 个测试与 11 张截图导出；产品经理已确认前者画面可进入真机内测准备。新版系统的视觉细节留待后续打磨。
-- Apple Developer Program 会员尚未开通。当前准备免年费 Windows 侧载路径；未签名设备包仍需用户电脑在本机签名，不能直接安装。TestFlight 上传尚未执行。
+- Apple Developer Program 会员尚未开通。当前先完成无签名 Release 归档检查，再由负责人开通会员，使用 TestFlight 在 iPhone 上测试。
 
 ## 在 Mac 上打开
 

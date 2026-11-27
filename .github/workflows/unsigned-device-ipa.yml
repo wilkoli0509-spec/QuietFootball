@@ -17,11 +17,16 @@ jobs:
           set -euo pipefail
           xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball \
             -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -archivePath "$RUNNER_TEMP/QuietFootball.xcarchive" \
             PRODUCT_BUNDLE_IDENTIFIER=com.wilkoli0509spec.quietfootball.preview \
-            CODE_SIGNING_ALLOWED=NO build
-          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/QuietFootball.app"
+            CODE_SIGNING_ALLOWED=NO archive
+          app="$RUNNER_TEMP/QuietFootball.xcarchive/Products/Applications/QuietFootball.app"
           test -f "$app/Info.plist"
+          python3 - "$app/PrivacyInfo.xcprivacy" <<'PYTHON'
+          import plistlib, sys
+          from pathlib import Path
+          assert plistlib.loads(Path(sys.argv[1]).read_bytes()) == plistlib.loads(Path("iOS/PrivacyInfo.xcprivacy").read_bytes())
+          PYTHON
           test -f "$app/QuietFootball"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
           lipo -archs "$app/QuietFootball" | grep -qw arm64
