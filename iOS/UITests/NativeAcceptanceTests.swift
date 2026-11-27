@@ -13,6 +13,26 @@ final class NativeAcceptanceTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.segmentedControls.buttons["今天"].waitForExistence(timeout: 15))
     }
+    // Duo can put navigation controls in a vertical toolbar outside the navigation bar.
+    private func selectTab(_ name: String) {
+        let target = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+        if !target.exists {
+            print(app.debugDescription)
+        }
+        target.tap()
+    }
+    private func returnToMatches() {
+        let systemBack = app.buttons.matching(NSPredicate(
+            format: "identifier == 'BackButton' OR label IN %@", ["返回", "Back", "比赛"]
+        )).allElementsBoundByIndex.first { $0.isHittable }
+        if let systemBack {
+            systemBack.tap()
+        } else {
+            print(app.debugDescription)
+            app.swipeRight()
+        }
+        XCTAssertTrue(app.segmentedControls.buttons["今天"].waitForExistence(timeout: 5))
+    }
     private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
@@ -42,21 +62,21 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["比赛详情"].waitForExistence(timeout: 10))
         revealText("首发阵容暂未公布")
         capture("04-pregame-detail")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        returnToMatches()
         app.segmentedControls.buttons["今天"].tap()
         XCTAssertTrue(app.buttons["match-2010"].waitForExistence(timeout: 10))
         app.buttons["match-2010"].tap()
         XCTAssertTrue(app.navigationBars["比赛详情"].waitForExistence(timeout: 10))
         revealText("比赛事件")
         capture("05-live-detail")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        returnToMatches()
         app.buttons["英超积分榜"].tap()
         XCTAssertTrue(app.staticTexts["积分榜 · 示例节选"].waitForExistence(timeout: 10))
         capture("06-standings")
     }
     func testFavoritesPersistAcrossRelaunchAndRemove() {
         launch()
-        app.tabBars.buttons["关注"].tap()
+        selectTab("关注")
         XCTAssertTrue(app.buttons["选择球队"].waitForExistence(timeout: 10))
         capture("07-following-empty")
         app.buttons["选择球队"].tap()
@@ -70,7 +90,7 @@ final class NativeAcceptanceTests: XCTestCase {
         capture("09-following")
         app.terminate()
         launch(reset: false)
-        app.tabBars.buttons["关注"].tap()
+        selectTab("关注")
         XCTAssertTrue(app.staticTexts["近 7 天及未来 7 天"].waitForExistence(timeout: 10))
         app.buttons["管理球队"].tap()
         XCTAssertTrue(app.buttons["favorite-team-101"].waitForExistence(timeout: 10))
@@ -82,7 +102,7 @@ final class NativeAcceptanceTests: XCTestCase {
         launch(dark: true)
         XCTAssertTrue(app.buttons["match-2010"].waitForExistence(timeout: 10))
         capture("10-today-dark")
-        app.tabBars.buttons["更多"].tap()
+        selectTab("更多")
         for title in ["数据来源", "关于我们", "语言", "隐私政策"] {
             XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10))
         }

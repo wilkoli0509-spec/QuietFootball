@@ -8,6 +8,8 @@ struct MatchDetailView: View {
     var isActive = true
     @StateObject private var model = ResourceViewModel<MatchDetail>()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var l10n: FootballEntityLocalization { dependencies.localization }
     var body: some View {
         List {
@@ -45,14 +47,17 @@ struct MatchDetailView: View {
                 }
                 Section("首发阵容") {
                     if detail.lineups.isEmpty { Text("首发阵容暂未公布").foregroundStyle(.secondary) }
-                    ForEach(detail.lineups, id: \.teamID) { lineup in
-                        Text(l10n.team(lineup.teamID == detail.match.home.id ? detail.match.home.name : detail.match.away.name) + " · " + lineup.formation)
-                            .font(.subheadline.weight(.semibold))
-                        ForEach(lineup.starters) { player in
-                            HStack {
-                                Text(l10n.player(player)); Spacer()
-                                Text(l10n.position(player.position)).foregroundStyle(.secondary)
-                            }.font(.subheadline)
+                    if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+                        HStack(alignment: .top, spacing: 20) {
+                            ForEach(detail.lineups, id: \.teamID) { lineup in
+                                VStack(alignment: .leading, spacing: 10) {
+                                    lineupRows(lineup, match: detail.match)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    } else {
+                        ForEach(detail.lineups, id: \.teamID) { lineup in
+                            lineupRows(lineup, match: detail.match)
                         }
                     }
                 }
@@ -78,6 +83,17 @@ struct MatchDetailView: View {
                 do { try await Task.sleep(for: .seconds(ttl)) } catch { return }
                 await reload()
             }
+        }
+    }
+    @ViewBuilder
+    private func lineupRows(_ lineup: Lineup, match: FootballMatch) -> some View {
+        Text(l10n.team(lineup.teamID == match.home.id ? match.home.name : match.away.name) + " · " + lineup.formation)
+            .font(.subheadline.weight(.semibold))
+        ForEach(lineup.starters) { player in
+            HStack {
+                Text(l10n.player(player)); Spacer()
+                Text(l10n.position(player.position)).foregroundStyle(.secondary)
+            }.font(.subheadline)
         }
     }
     private func reload() async { await model.load { try await dependencies.provider.matchDetail(id: id) } }

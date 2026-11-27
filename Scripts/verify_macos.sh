@@ -27,7 +27,7 @@ swift test
 if [[ -z "${SIMULATOR_ID:-}" ]]; then
     SDK_MAJOR="$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)"
     SIMULATOR_ID="$(xcrun simctl list devices available -j | python3 -c '
-import json, re, sys
+import json, os, re, sys
 sdk_major = int(sys.argv[1])
 items = []
 for runtime, devices in json.load(sys.stdin)["devices"].items():
@@ -35,6 +35,8 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
     if version and int(version.group(1)) >= 17:
         for device in devices:
             if device.get("isAvailable") and device["name"].startswith("iPhone"):
+                if os.environ.get("SIMULATOR_MODEL") and device["name"] != os.environ["SIMULATOR_MODEL"]:
+                    continue
                 major = int(version.group(1))
                 items.append((major == sdk_major, major, device["name"], device["udid"]))
 if not items:
@@ -42,6 +44,7 @@ if not items:
 print(sorted(items, reverse=True)[0][3])
 ' "$SDK_MAJOR")"
 fi
+xcrun simctl list devices available | grep -F "$SIMULATOR_ID"
 printf 'Simulator: %s\n' "$SIMULATOR_ID"
 phase="模拟器启动"
 xcrun simctl boot "$SIMULATOR_ID" || true

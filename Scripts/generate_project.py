@@ -37,12 +37,15 @@ ui_fw = frameworks('ui-frameworks', [])
 assets_path = 'iOS/Assets.xcassets'
 assets_ref = add(assets_path, f'isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = {quoted(assets_path)}; sourceTree = SOURCE_ROOT;')
 assets_build = add('build:'+assets_path, f'isa = PBXBuildFile; fileRef = {assets_ref};')
-resources = add('resources', f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({assets_build},); runOnlyForDeploymentPostprocessing = 0;')
+privacy_path = 'iOS/PrivacyInfo.xcprivacy'
+privacy_ref = add(privacy_path, f'isa = PBXFileReference; lastKnownFileType = text.xml; path = {quoted(privacy_path)}; sourceTree = SOURCE_ROOT;')
+privacy_build = add('build:'+privacy_path, f'isa = PBXBuildFile; fileRef = {privacy_ref};')
+resources = add('resources', f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({assets_build},{privacy_build},); runOnlyForDeploymentPostprocessing = 0;')
 app_product = add('app-product', 'isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuietFootball.app; sourceTree = BUILT_PRODUCTS_DIR;')
 test_product = add('test-product', 'isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuietFootballTests.xctest; sourceTree = BUILT_PRODUCTS_DIR;')
 ui_product = add('ui-product', 'isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuietFootballUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;')
 products = add('products-group', f'isa = PBXGroup; children = {rawlist([app_product,test_product,ui_product])}; name = Products; sourceTree = "<group>";')
-main_group = add('main-group', f'isa = PBXGroup; children = {rawlist(file_refs+[assets_ref,products])}; sourceTree = "<group>";')
+main_group = add('main-group', f'isa = PBXGroup; children = {rawlist(file_refs+[assets_ref,privacy_ref,products])}; sourceTree = "<group>";')
 def configurations(label, settings):
     ids=[]
     for config in ['Debug','Release']:
