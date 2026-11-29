@@ -49,3 +49,20 @@ private final class MemoryFavorites: FavoritesRepository {
     func load() -> Set<Int> { ids }
     func save(_ ids: Set<Int>) { self.ids = ids }
 }
+
+extension ViewModelTests {
+    func testSourceFailureSwitchesSessionToDemoAndAllowsRetry() async throws {
+        let dependencies = AppDependencies(provider: FootballDataOrgProvider(token: "offline-test"), repository: MemoryFavorites())
+        XCTAssertFalse(dependencies.isDemo)
+        do {
+            let _: Void = try await dependencies.read { _ in throw URLError(.notConnectedToInternet) }
+            XCTFail("Expected the original view to be discarded")
+        } catch is CancellationError {}
+        XCTAssertTrue(dependencies.provider is MockFootballDataProvider)
+        XCTAssertTrue(dependencies.isDemo && dependencies.canRetry)
+        let teams = try await dependencies.read { try await $0.teams() }
+        XCTAssertEqual(teams.first?.id, 101)
+        dependencies.retryConfiguredSource()
+        XCTAssertFalse(dependencies.isDemo)
+    }
+}

@@ -8,8 +8,8 @@ struct StandingsView: View {
     @StateObject private var model = ResourceViewModel<[Standing]>()
     var body: some View {
         VStack(spacing: 0) {
-            MockNotice()
-            Text("积分榜 · 示例节选").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+            if dependencies.isDemo { MockNotice() }
+            Text(dependencies.isDemo ? "积分榜 · 示例节选" : "积分榜").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
             if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } }.padding() }
             if let rows = model.value, !rows.isEmpty {
                 ScrollView([.vertical, .horizontal]) {
@@ -40,6 +40,6 @@ struct StandingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await reload() }
     }
-    private func reload() async { await model.load { try await dependencies.provider.standings(for: leagueID) } }
+    private func reload() async { await model.load { try await dependencies.read { try await $0.standings(for: leagueID) } } }
 }
 #Preview("积分榜") { NavigationStack { StandingsView(leagueID: .premierLeague, dependencies: .preview()) } }

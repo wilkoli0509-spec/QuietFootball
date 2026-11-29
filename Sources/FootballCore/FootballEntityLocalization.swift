@@ -11,7 +11,7 @@ public struct FootballEntityLocalization: Sendable {
         return value
     }
     public func team(_ name: FootballEntityName) -> String {
-        nonempty(teamChineseNames[name.id]) ?? nonempty(name.zhHansName) ?? "球队 #\(name.id)"
+        nonempty(teamChineseNames[name.id]) ?? nonempty(name.zhHansName) ?? nonempty(name.shortName) ?? "球队 #\(name.id)"
     }
     public func player(_ player: Player) -> String {
         nonempty(playerChineseNames[player.id]) ?? nonempty(player.zhHansName) ?? player.officialName
@@ -28,7 +28,8 @@ public struct FootballEntityLocalization: Sendable {
     public func status(_ status: MatchStatus, minute: Int?) -> String {
         switch status {
         case .scheduled: return "未开始"
-        case .firstHalf, .secondHalf: return minute.map { "\($0)′" } ?? "进行中"
+        case .unknown: return "状态待确认"
+        case .inPlay, .firstHalf, .secondHalf: return minute.map { "\($0)′" } ?? "进行中"
         case .halfTime: return "中场"
         case .extraTime: return "加时" + (minute.map { " \($0)′" } ?? "")
         case .penalties: return "点球大战"

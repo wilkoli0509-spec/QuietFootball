@@ -1,9 +1,11 @@
 # 静球 / QuietFootball — V0.1 Phase 1
 
 面向中国足球迷的极简 iOS 比分应用。`QuietFootball / 静球` 是工程占位名称。
-**本阶段全部为 Mock 数据，不是真实赛程、排名、阵容或比分。未连接任何足球 API。**
+TestFlight 内测可用 football-data.org v4 获取五大联赛当前赛季数据（免费版比分延迟更新）。在 GitHub Actions 配置可选 Secret `FOOTBALL_DATA_TOKEN`；构建将其写入 App 内的 `FootballDataToken` 数据资源。内测包中的凭据可被提取。空 token、Preview 和 UI 测试使用演示数据。
 
-## 当前交付状态
+比赛列表共用北京时间三天窗口，缓存 3 分钟；积分榜缓存 4 小时；进入详情才请求事件和阵容。网络失败时优先读磁盘快照，缺少快照则切回有标识的演示模式，可在「更多」重试。每台设备串行调用并持久化最近一分钟的请求记录，同一 token 在多台设备上的总配额由供应商统一执行。
+
+## 演示版交付记录
 
 - 已编写 SwiftUI App Shell、比赛首页、五大联赛积分榜、比赛详情、关注页面及本地收藏。
 - 已提供可直接打开的 Xcode 工程、共享 Scheme、本地 Swift Package 和 17 个 XCTest 测试方法（含 3 个原生页面验收测试）。
@@ -46,7 +48,7 @@ QuietFootball/
 └── .github/workflows/            # Mac 验证和手动 TestFlight 上传
 ```
 
-## 本阶段范围
+## 演示版范围
 
 | 内容 | 状态 |
 |---|---|

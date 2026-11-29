@@ -13,7 +13,7 @@ struct FollowingView: View {
     private var taskKey: String { "\(isActive)-\(isVisible)-\(favorites.teamIDs.sorted())-\(scenePhase)-\(showTeams)" }
     var body: some View {
         VStack(spacing: 0) {
-            MockNotice()
+            if dependencies.isDemo { MockNotice() }
             List {
                 if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
                 if favorites.teamIDs.isEmpty {
@@ -46,6 +46,7 @@ struct FollowingView: View {
         .task(id: taskKey) {
             guard isActive, isVisible, scenePhase == .active, !showTeams else { return }
             await reload(clear: true)
+            guard dependencies.isDemo else { return }
             while !Task.isCancelled && !favorites.teamIDs.isEmpty {
                 let live = model.value?.contains { $0.status.isLive } ?? false
                 do { try await Task.sleep(for: .seconds(live ? 45 : 300)) } catch { return }
@@ -57,7 +58,7 @@ struct FollowingView: View {
         let ids = favorites.teamIDs
         await model.load(clear: clear) {
             guard !ids.isEmpty else { return [] }
-            return try await dependencies.provider.matches(in: FootballCalendar.followingWindow(relativeTo: Date()), teamIDs: ids)
+            return try await dependencies.read { try await $0.matches(in: FootballCalendar.followingWindow(relativeTo: Date()), teamIDs: ids) }
         }
     }
 }
@@ -91,6 +92,6 @@ struct TeamSelectionView: View {
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         .task { await reload() }
     }
-    private func reload() async { await model.load { try await dependencies.provider.teams() } }
+    private func reload() async { await model.load { try await dependencies.read { try await $0.teams() } } }
 }
 #Preview("关注") { NavigationStack { FollowingView(dependencies: .preview(), favorites: AppDependencies.preview().favorites) } }

@@ -31,20 +31,20 @@ public struct Player: Identifiable, Codable, Hashable, Sendable {
     public let id: Int
     public let officialName: String
     public let zhHansName: String?
-    public let nationality: String // ISO country code, never inferred from a name.
-    public let position: Position
+    public let nationality: String? // ISO country code, never inferred from a name.
+    public let position: Position?
     public let photoURL: URL?
-    public init(id: Int, officialName: String, zhHansName: String?, nationality: String,
-                position: Position, photoURL: URL? = nil) {
+    public init(id: Int, officialName: String, zhHansName: String?, nationality: String?,
+                position: Position?, photoURL: URL? = nil) {
         self.id = id; self.officialName = officialName; self.zhHansName = zhHansName
         self.nationality = nationality; self.position = position; self.photoURL = photoURL
     }
 }
 public enum MatchStatus: String, Codable, Sendable, CaseIterable {
     case scheduled, firstHalf, halfTime, secondHalf, extraTime, penalties
-    case finished, postponed, cancelled, suspended
+    case finished, postponed, cancelled, suspended, inPlay, unknown
     public var isLive: Bool {
-        [.firstHalf, .halfTime, .secondHalf, .extraTime, .penalties].contains(self)
+        [.inPlay, .firstHalf, .halfTime, .secondHalf, .extraTime, .penalties].contains(self)
     }
 }
 public struct Score: Codable, Hashable, Sendable {
@@ -61,6 +61,7 @@ public struct FootballMatch: Identifiable, Codable, Hashable, Sendable {
     public let minute: Int?
     public let score: Score?
     public let updatedAt: Date
+    public var halfTimeScore: Score? = nil
 }
 public enum EventKind: String, Codable, Sendable { case goal, yellowCard, redCard, substitution }
 public struct MatchEvent: Identifiable, Codable, Hashable, Sendable {
@@ -69,7 +70,7 @@ public struct MatchEvent: Identifiable, Codable, Hashable, Sendable {
     public let addedMinute: Int?
     public let teamID: Int
     public let kind: EventKind
-    public let player: Player
+    public let player: Player?
     public let incomingPlayer: Player?
 }
 public struct Lineup: Codable, Hashable, Sendable {

@@ -1,0 +1,64 @@
+{
+  "competition": {
+    "code": "PL"
+  },
+  "standings": [
+    {
+      "type": "HOME",
+      "table": [
+        {
+          "position": 1,
+          "team": {
+            "id": 57,
+            "name": "Arsenal FC",
+            "shortName": "Arsenal"
+          },
+          "playedGames": 6,
+          "won": 4,
+          "draw": 1,
+          "lost": 1,
+          "goalDifference": 5,
+          "points": 7
+        }
+      ]
+    },
+    {
+      "type": "TOTAL",
+      "table": [
+        {
+          "position": 1,
+          "team": {
+            "id": 57,
+            "name": "Arsenal FC",
+            "shortName": "Arsenal"
+          },
+          "playedGames": 6,
+          "won": 4,
+          "draw": 1,
+          "lost": 1,
+          "goalDifference": 5,
+          "points": 13
+        }
+      ]
+    },
+    {
+      "type": "AWAY",
+      "table": [
+        {
+          "position": 1,
+          "team": {
+            "id": 57,
+            "name": "Arsenal FC",
+            "shortName": "Arsenal"
+          },
+          "playedGames": 6,
+          "won": 4,
+          "draw": 1,
+          "lost": 1,
+          "goalDifference": 5,
+          "points": 6
+        }
+      ]
+    }
+  ]
+}

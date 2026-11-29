@@ -1,0 +1,89 @@
+{
+  "id": 9001,
+  "utcDate": "2026-11-28T16:00:00Z",
+  "status": "FINISHED",
+  "competition": {
+    "code": "PL"
+  },
+  "homeTeam": {
+    "id": 57,
+    "name": "Arsenal FC",
+    "shortName": "Arsenal",
+    "formation": "4-3-3",
+    "lineup": [
+      {
+        "id": 23,
+        "name": "Player A",
+        "position": "Central Midfield"
+      }
+    ]
+  },
+  "awayTeam": {
+    "id": 61,
+    "name": "Chelsea FC",
+    "shortName": "Chelsea",
+    "lineup": []
+  },
+  "score": {
+    "fullTime": {
+      "home": 2,
+      "away": 1
+    },
+    "halfTime": {
+      "home": 1,
+      "away": 0
+    }
+  },
+  "goals": [
+    {
+      "minute": 45,
+      "injuryTime": 2,
+      "team": {
+        "id": 57,
+        "name": "Arsenal FC",
+        "shortName": "Arsenal"
+      },
+      "scorer": {
+        "id": 23,
+        "name": "Player A",
+        "position": "Central Midfield"
+      }
+    }
+  ],
+  "bookings": [
+    {
+      "minute": 32,
+      "team": {
+        "id": 61,
+        "name": "Chelsea FC",
+        "shortName": "Chelsea"
+      },
+      "player": {
+        "id": 24,
+        "name": "Player B",
+        "position": "Centre-Forward"
+      },
+      "card": "YELLOW_RED"
+    }
+  ],
+  "substitutions": [
+    {
+      "minute": 67,
+      "team": {
+        "id": 57,
+        "name": "Arsenal FC",
+        "shortName": "Arsenal"
+      },
+      "playerOut": {
+        "id": 23,
+        "name": "Player A",
+        "position": "Central Midfield"
+      },
+      "playerIn": {
+        "id": 24,
+        "name": "Player B",
+        "position": "Centre-Forward"
+      }
+    }
+  ]
+}

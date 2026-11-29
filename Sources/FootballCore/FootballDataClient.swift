@@ -1,0 +1,128 @@
+import Foundation
+import CryptoKit
+
+actor FootballDataClient {
+    typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+    enum Failure: Error { case http(Int), throttled }
+    private struct Snapshot: Codable, Sendable {
+        let received: Date
+        let body: Data
+    }
+    struct Window: Codable {
+        var starts: [Date] = []
+        var blockedUntil: Date?
+
+        mutating func delay(at now: Date) -> TimeInterval {
+            starts.removeAll { now.timeIntervalSince($0) >= 60 }
+            let minute = starts.count >= 10 ? starts[0].addingTimeInterval(60) : .distantPast
+            let spacing = starts.last?.addingTimeInterval(1) ?? .distantPast
+            return max(0, max(minute, spacing).timeIntervalSince(now))
+        }
+    }
+
+    private let token: String
+    private let directory: URL
+    private let transport: Transport
+    private var window: Window
+    private var memory: [URL: Snapshot] = [:]
+    private var pending: [URL: Task<Snapshot, Error>] = [:]
+    private var tail: Task<Snapshot, Error>?
+
+    init(token: String, directory: URL, transport: @escaping Transport = FootballDataClient.fetch) {
+        self.token = token
+        self.directory = directory
+        self.transport = transport
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let previous = try? Data(contentsOf: directory.appendingPathComponent("request-window"))
+        window = previous.flatMap { try? JSONDecoder().decode(Window.self, from: $0) } ?? Window()
+    }
+
+    private static let session = URLSession(configuration: .ephemeral, delegate: SameOriginOnly(), delegateQueue: nil)
+    static let fetch: Transport = { request in
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (data, http)
+    }
+
+    func read<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem] = [],
+                                       ttl: TimeInterval) async throws -> T {
+        try Task.checkCancellation()
+        var parts = URLComponents()
+        parts.scheme = "https"
+        parts.host = "api.football-data.org"
+        parts.path = "/v4/" + path
+        if !query.isEmpty { parts.queryItems = query }
+        guard let url = parts.url else { throw URLError(.badURL) }
+        let hash = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        let file = directory.appendingPathComponent(hash)
+        let cached = memory[url] ?? (try? JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: file)))
+        if let cached, Date().timeIntervalSince(cached.received) < ttl,
+           let value = try? Self.decode(type, cached.body) { return value }
+
+        do {
+            let task: Task<Snapshot, Error>
+            if let existing = pending[url] {
+                task = existing
+            } else {
+                let previous = tail
+                task = Task {
+                    defer { pending[url] = nil }
+                    _ = await previous?.result
+                    try await reserve()
+                    var request = URLRequest(url: url, timeoutInterval: 12)
+                    request.setValue(token, forHTTPHeaderField: "X-Auth-Token")
+                    let (bytes, http) = try await transport(request)
+                    if http.statusCode == 429 {
+                        let reset = http.value(forHTTPHeaderField: "Retry-After") ?? http.value(forHTTPHeaderField: "X-RequestCounter-Reset")
+                        window.blockedUntil = Date().addingTimeInterval(max(60, Double(reset ?? "") ?? 60))
+                        try saveWindow()
+                    }
+                    guard http.statusCode == 200 else { throw Failure.http(http.statusCode) }
+                    _ = try Self.decode(type, bytes)
+                    let result = Snapshot(received: Date(), body: bytes)
+                    if memory.count >= 128 { memory.removeAll(keepingCapacity: true) }
+                    memory[url] = result
+                    try? JSONEncoder().encode(result).write(to: file, options: .atomic)
+                    return result
+                }
+                pending[url] = task
+                tail = task
+            }
+            let snapshot = try await task.value
+            try Task.checkCancellation()
+            return try Self.decode(type, snapshot.body)
+        } catch {
+            try Task.checkCancellation()
+            if let cached { return try Self.decode(type, cached.body) }
+            throw error
+        }
+    }
+
+    private static func decode<T: Decodable>(_ type: T.Type, _ bytes: Data) throws -> T {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(type, from: bytes)
+    }
+
+    private func reserve() async throws {
+        if let until = window.blockedUntil, until > Date() { throw Failure.throttled }
+        var wait = window.delay(at: Date())
+        while wait > 0 {
+            try await Task.sleep(for: .seconds(wait))
+            wait = window.delay(at: Date())
+        }
+        window.starts.append(Date())
+        try saveWindow()
+    }
+
+    private func saveWindow() throws {
+        try JSONEncoder().encode(window).write(to: directory.appendingPathComponent("request-window"), options: .atomic)
+    }
+}
+
+private final class SameOriginOnly: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
