@@ -7,3 +7,4 @@ xcuserdata/
 .env.*
 !.env.example
 TestResults/
+iOS/Assets.xcassets/FootballAPIKey.dataset/

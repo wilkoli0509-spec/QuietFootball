@@ -42,6 +42,23 @@ jobs:
             echo 'App Store Connect requires Xcode 26 and iOS 26 SDK or later.' >&2
             exit 2
           fi
+      - name: Prepare optional football data configuration
+        env:
+          FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          key = os.environ.get('FOOTBALL_KEY', '').strip()
+          if key:
+              asset = Path('iOS/Assets.xcassets/FootballAPIKey.dataset')
+              asset.mkdir()
+              (asset / 'credential').write_text(key)
+              (asset / 'Contents.json').write_text(json.dumps({
+                  'info': {'version': 1, 'author': 'xcode'},
+                  'data': [{'idiom': 'universal', 'filename': 'credential'}]
+              }))
+          PYTHON
       - name: Archive, sign and upload to App Store Connect
         env:
           BUNDLE_ID: ${{ inputs.bundle_id }}

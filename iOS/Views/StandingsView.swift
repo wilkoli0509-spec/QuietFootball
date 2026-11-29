@@ -8,8 +8,8 @@ struct StandingsView: View {
     @StateObject private var model = ResourceViewModel<[Standing]>()
     var body: some View {
         VStack(spacing: 0) {
-            MockNotice()
-            Text("积分榜 · 示例节选").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+            if dependencies.isDemo { MockNotice() }
+            Text(dependencies.isDemo ? "积分榜 · 示例节选" : "积分榜 · 2025/26").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
             if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } }.padding() }
             if let rows = model.value, !rows.isEmpty {
                 ScrollView([.vertical, .horizontal]) {

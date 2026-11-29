@@ -16,7 +16,7 @@ struct MatchesView: View {
             Picker("比赛日期", selection: $selectedOffset) {
                 Text("昨天").tag(-1); Text("今天").tag(0); Text("明天").tag(1)
             }.pickerStyle(.segmented).padding(.horizontal).padding(.top, 8)
-            MockNotice()
+            if dependencies.isDemo { MockNotice() }
             List {
                 if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
                 if let matches = model.value, !matches.isEmpty {
@@ -62,6 +62,7 @@ struct MatchesView: View {
         .task(id: taskKey) {
             guard isActive, isVisible, scenePhase == .active else { return }
             await reload(clear: true)
+            guard dependencies.isDemo else { return }
             while !Task.isCancelled {
                 let live = model.value?.contains { $0.status.isLive } ?? false
                 do { try await Task.sleep(for: .seconds(live ? 45 : 300)) } catch { return }

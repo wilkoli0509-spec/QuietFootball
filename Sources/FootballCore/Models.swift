@@ -25,7 +25,7 @@ public struct Team: Identifiable, Codable, Hashable, Sendable {
     public let name: FootballEntityName
 }
 public enum Position: String, Codable, Sendable {
-    case goalkeeper, defender, midfielder, forward
+    case goalkeeper, defender, midfielder, forward, unknown
 }
 public struct Player: Identifiable, Codable, Hashable, Sendable {
     public let id: Int
@@ -42,7 +42,7 @@ public struct Player: Identifiable, Codable, Hashable, Sendable {
 }
 public enum MatchStatus: String, Codable, Sendable, CaseIterable {
     case scheduled, firstHalf, halfTime, secondHalf, extraTime, penalties
-    case finished, postponed, cancelled, suspended
+    case finished, postponed, cancelled, suspended, unknown
     public var isLive: Bool {
         [.firstHalf, .halfTime, .secondHalf, .extraTime, .penalties].contains(self)
     }

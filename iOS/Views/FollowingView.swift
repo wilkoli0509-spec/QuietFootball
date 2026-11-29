@@ -13,7 +13,7 @@ struct FollowingView: View {
     private var taskKey: String { "\(isActive)-\(isVisible)-\(favorites.teamIDs.sorted())-\(scenePhase)-\(showTeams)" }
     var body: some View {
         VStack(spacing: 0) {
-            MockNotice()
+            if dependencies.isDemo { MockNotice() }
             List {
                 if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
                 if favorites.teamIDs.isEmpty {
@@ -46,6 +46,7 @@ struct FollowingView: View {
         .task(id: taskKey) {
             guard isActive, isVisible, scenePhase == .active, !showTeams else { return }
             await reload(clear: true)
+            guard dependencies.isDemo else { return }
             while !Task.isCancelled && !favorites.teamIDs.isEmpty {
                 let live = model.value?.contains { $0.status.isLive } ?? false
                 do { try await Task.sleep(for: .seconds(live ? 45 : 300)) } catch { return }

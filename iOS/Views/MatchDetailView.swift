@@ -13,7 +13,7 @@ struct MatchDetailView: View {
     private var l10n: FootballEntityLocalization { dependencies.localization }
     var body: some View {
         List {
-            MockNotice().listRowInsets(EdgeInsets())
+            if dependencies.isDemo { MockNotice().listRowInsets(EdgeInsets()) }
             if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
             if let detail = model.value {
                 Section {
@@ -29,7 +29,7 @@ struct MatchDetailView: View {
                     }.frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
                 Section("比赛事件") {
-                    if detail.events.isEmpty { Text("暂无进球、红黄牌或换人事件").foregroundStyle(.secondary) }
+                    if detail.events.isEmpty { Text(dependencies.isDemo ? "暂无进球、红黄牌或换人事件" : "暂无可用比赛事件").foregroundStyle(.secondary) }
                     ForEach(detail.events) { event in
                         HStack(alignment: .top, spacing: 12) {
                             Text("\(event.minute)" + (event.addedMinute.map { "+\($0)" } ?? "") + "′")
@@ -46,7 +46,7 @@ struct MatchDetailView: View {
                     }
                 }
                 Section("首发阵容") {
-                    if detail.lineups.isEmpty { Text("首发阵容暂未公布").foregroundStyle(.secondary) }
+                    if detail.lineups.isEmpty { Text(dependencies.isDemo ? "首发阵容暂未公布" : "暂无可用首发阵容").foregroundStyle(.secondary) }
                     if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
                         HStack(alignment: .top, spacing: 20) {
                             ForEach(detail.lineups, id: \.teamID) { lineup in
@@ -78,6 +78,7 @@ struct MatchDetailView: View {
         .task(id: "\(scenePhase)-\(isActive)") {
             guard isActive, scenePhase == .active else { return }
             await reload()
+            guard dependencies.isDemo else { return }
             while !Task.isCancelled {
                 let ttl = model.value.map { CachePolicy.matchTTL(status: $0.match.status) } ?? 45
                 do { try await Task.sleep(for: .seconds(ttl)) } catch { return }

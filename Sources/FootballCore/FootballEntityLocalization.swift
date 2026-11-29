@@ -3,7 +3,9 @@ import Foundation
 public struct FootballEntityLocalization: Sendable {
     private let teamChineseNames: [Int: String]
     private let playerChineseNames: [Int: String]
-    public init(teamChineseNames: [Int: String] = [:], playerChineseNames: [Int: String] = [:]) {
+    private let preferOfficialTeamName: Bool
+    public init(teamChineseNames: [Int: String] = [:], playerChineseNames: [Int: String] = [:], preferOfficialTeamName: Bool = false) {
+        self.preferOfficialTeamName = preferOfficialTeamName
         self.teamChineseNames = teamChineseNames; self.playerChineseNames = playerChineseNames
     }
     private func nonempty(_ value: String?) -> String? {
@@ -11,7 +13,7 @@ public struct FootballEntityLocalization: Sendable {
         return value
     }
     public func team(_ name: FootballEntityName) -> String {
-        nonempty(teamChineseNames[name.id]) ?? nonempty(name.zhHansName) ?? "球队 #\(name.id)"
+        nonempty(teamChineseNames[name.id]) ?? nonempty(name.zhHansName) ?? (preferOfficialTeamName ? nonempty(name.officialName) : nil) ?? "球队 #\(name.id)"
     }
     public func player(_ player: Player) -> String {
         nonempty(playerChineseNames[player.id]) ?? nonempty(player.zhHansName) ?? player.officialName
@@ -29,13 +31,14 @@ public struct FootballEntityLocalization: Sendable {
         switch status {
         case .scheduled: return "未开始"
         case .firstHalf, .secondHalf: return minute.map { "\($0)′" } ?? "进行中"
-        case .halfTime: return "中场"
+        case .halfTime: return "中场" + (minute.map { " \($0)′" } ?? "")
         case .extraTime: return "加时" + (minute.map { " \($0)′" } ?? "")
-        case .penalties: return "点球大战"
+        case .penalties: return "点球大战" + (minute.map { " \($0)′" } ?? "")
         case .finished: return "已结束"
         case .postponed: return "已推迟"
         case .cancelled: return "已取消"
         case .suspended: return "已中断"
+        case .unknown: return "状态待确认"
         }
     }
     public func position(_ value: Position) -> String {
@@ -44,6 +47,7 @@ public struct FootballEntityLocalization: Sendable {
         case .defender: return "后卫"
         case .midfielder: return "中场"
         case .forward: return "前锋"
+        case .unknown: return "位置待定"
         }
     }
     public func event(_ value: EventKind) -> String {
