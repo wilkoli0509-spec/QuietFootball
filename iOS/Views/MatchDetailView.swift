@@ -18,16 +18,10 @@ struct MatchDetailView: View {
             if let detail = model.value {
                 Section {
                     VStack(spacing: 12) {
-                        HStack(alignment: .center) {
-                            Text(l10n.team(detail.match.home.name)).frame(maxWidth: .infinity)
-                            Text(detail.match.score.map { "\($0.home) : \($0.away)" } ?? "– : –")
-                                .font(.title.bold()).monospacedDigit().fixedSize()
-                            Text(l10n.team(detail.match.away.name)).frame(maxWidth: .infinity)
-                        }.multilineTextAlignment(.center)
+                        MatchRow(match: detail.match, localization: l10n)
                         if let half = detail.match.halfTimeScore {
                             Text("半场 \(half.home) : \(half.away)").font(.caption)
                         }
-                        Text(l10n.status(detail.match.status, minute: detail.match.minute)).font(.subheadline)
                         Text(FootballTime.date(detail.match.kickoff)).font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity).padding(.vertical, 10)
                 }

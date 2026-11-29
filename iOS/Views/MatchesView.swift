@@ -13,45 +13,26 @@ struct MatchesView: View {
     private var taskKey: String { "\(isActive)-\(isVisible)-\(selectedOffset)-\(scenePhase)" }
     var body: some View {
         VStack(spacing: 0) {
-            Picker("比赛日期", selection: $selectedOffset) {
-                Text("昨天").tag(-1); Text("今天").tag(0); Text("明天").tag(1)
-            }.pickerStyle(.segmented).padding(.horizontal).padding(.top, 8)
-            if dependencies.isDemo { MockNotice() }
-            List {
-                if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
-                if let matches = model.value, !matches.isEmpty {
-                    ForEach(LeagueID.allCases) { league in
-                        let group = matches.filter { $0.leagueID == league }
-                        if !group.isEmpty {
-                            Section {
-                                ForEach(group) { match in
-                                    NavigationLink(value: match.id) {
-                                        MatchRow(match: match, localization: dependencies.localization)
-                                            .foregroundStyle(.primary)
-                                    }.buttonStyle(.plain)
-                                    .accessibilityIdentifier("match-\(match.id)")
-                                }
-                            } header: {
-                                NavigationLink(value: league) {
-                                    HStack {
-                                        Text(dependencies.localization.league(league)); Spacer()
-                                        Text("积分榜"); Image(systemName: "chevron.right")
-                                    }
-                                }.accessibilityLabel("\(dependencies.localization.league(league))积分榜")
-                            }
-                        }
+            dateTabs
+            Divider()
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    if dependencies.isDemo { MockNotice() }
+                    if let message = model.errorMessage {
+                        ErrorRow(message: message) { Task { await reload() } }
                     }
-                } else {
-                    LoadingOrEmpty(loading: model.isLoading, title: "暂无比赛", message: "所选日期暂无五大联赛比赛")
-                }
-            }.listStyle(.insetGrouped).refreshable { await reload() }
-        }
-        .toolbar {
-            Menu("积分榜") {
-                ForEach(LeagueID.allCases) { league in
-                    NavigationLink(dependencies.localization.league(league), value: league)
-                }
+                    if let matches = model.value, !matches.isEmpty {
+                        ForEach(LeagueID.allCases) { league in
+                            let group = matches.filter { $0.leagueID == league }
+                            if !group.isEmpty { leagueCard(league, matches: group) }
+                        }
+                    } else {
+                        LoadingOrEmpty(loading: model.isLoading, title: "暂无比赛", message: "所选日期暂无五大联赛比赛")
+                    }
+                }.padding(.horizontal, 12).padding(.vertical, 14)
             }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .refreshable { await reload() }
         }
         .navigationTitle("比赛")
         .navigationBarTitleDisplayMode(.inline)
@@ -70,6 +51,61 @@ struct MatchesView: View {
             }
         }
     }
+    private var dateTabs: some View {
+        HStack(spacing: 0) {
+            ForEach(-1...1, id: \.self) { offset in
+                let title = ["昨天", "今天", "明天"][offset + 1]
+                let date = FootballTime.day(FootballCalendar.day(offset: offset, relativeTo: dayAnchor).start)
+                let selected = offset == selectedOffset
+                Button { selectedOffset = offset } label: {
+                    VStack(spacing: 3) {
+                        Text(title).font(.headline.weight(selected ? .bold : .regular))
+                        Text(date).font(.caption).monospacedDigit()
+                    }
+                    .foregroundStyle(selected ? Color.primary : .secondary)
+                    .padding(.top, 6).padding(.bottom, 10)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .bottom) {
+                        if selected { Capsule().fill(.primary).frame(width: 28, height: 3) }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityValue(date)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }.background(Color(uiColor: .systemBackground))
+    }
+
+    private func leagueCard(_ league: LeagueID, matches: [FootballMatch]) -> some View {
+        let name = dependencies.localization.league(league)
+        return VStack(spacing: 0) {
+            NavigationLink(value: league) {
+                HStack(spacing: 4) {
+                    Text(name).font(.headline.bold()).foregroundStyle(.primary)
+                    Spacer()
+                    Text("积分榜").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(name)积分榜")
+            Divider()
+            ForEach(matches) { match in
+                if match.id != matches.first?.id { Divider().padding(.horizontal, 12) }
+                NavigationLink(value: match.id) {
+                    MatchRow(match: match, localization: dependencies.localization)
+                        .padding(.horizontal, 10)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("match-\(match.id)")
+            }
+        }
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+
     private func reload(clear: Bool = false) async {
         dayAnchor = Date()
         let interval = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor)

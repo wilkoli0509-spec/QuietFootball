@@ -11,7 +11,7 @@ final class NativeAcceptanceTests: XCTestCase {
                                "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         if reset { app.launchArguments.append("--reset-ui-favorites") }
         app.launch()
-        XCTAssertTrue(app.segmentedControls.buttons["今天"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["今天"].waitForExistence(timeout: 15))
     }
     // Duo can put navigation controls in a vertical toolbar outside the navigation bar.
     private func selectTab(_ name: String) {
@@ -31,7 +31,7 @@ final class NativeAcceptanceTests: XCTestCase {
             print(app.debugDescription)
             app.swipeRight()
         }
-        XCTAssertTrue(app.segmentedControls.buttons["今天"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["今天"].waitForExistence(timeout: 5))
     }
     private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
@@ -49,13 +49,13 @@ final class NativeAcceptanceTests: XCTestCase {
     }
     func testMatchDatesDetailAndStandings() {
         launch()
-        XCTAssertTrue(app.segmentedControls.buttons["今天"].isSelected)
+        XCTAssertTrue(app.buttons["今天"].isSelected)
         XCTAssertTrue(app.buttons["match-2010"].waitForExistence(timeout: 10))
         capture("01-today-light")
-        app.segmentedControls.buttons["昨天"].tap()
+        app.buttons["昨天"].tap()
         XCTAssertTrue(app.buttons["match-1010"].waitForExistence(timeout: 10))
         capture("02-yesterday")
-        app.segmentedControls.buttons["明天"].tap()
+        app.buttons["明天"].tap()
         XCTAssertTrue(app.buttons["match-3010"].waitForExistence(timeout: 10))
         capture("03-tomorrow")
         app.buttons["match-3010"].tap()
@@ -65,7 +65,7 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["基础统计 · 主 / 客"].exists)
         capture("04-pregame-detail")
         returnToMatches()
-        app.segmentedControls.buttons["今天"].tap()
+        app.buttons["今天"].tap()
         XCTAssertTrue(app.buttons["match-2010"].waitForExistence(timeout: 10))
         app.buttons["match-2010"].tap()
         XCTAssertTrue(app.navigationBars["比赛详情"].waitForExistence(timeout: 10))
