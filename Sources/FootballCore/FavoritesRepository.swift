@@ -32,8 +32,4 @@ enum FootballDataClubIDs {
         401: 108, 402: 98, 403: 109, 404: 113,
         501: 524, 502: 516, 503: 548, 504: 523
     ]
-    static let chineseNames = Dictionary(uniqueKeysWithValues: MockFootballDataProvider.sampleTeams.compactMap { team -> (Int, String)? in
-        guard let id = fromMock[team.id], let name = team.name.zhHansName else { return nil }
-        return (id, name)
-    })
 }

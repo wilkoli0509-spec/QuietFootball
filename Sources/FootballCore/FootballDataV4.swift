@@ -38,12 +38,14 @@ enum FootballDataV4 {
 
     struct Club: Decodable {
         let id: Int?
-        let name, shortName, formation: String?
+        let name, shortName, formation, crest: String?
         let lineup: [Person]?
         func team(in league: LeagueID) -> Team? {
             guard let id, let name else { return nil }
+            let url = crest.flatMap { URL(string: $0) }
             return Team(id: id, leagueID: league, name: FootballEntityName(id: id, officialName: name,
-                zhHansName: FootballDataClubIDs.chineseNames[id], shortName: shortName ?? name))
+                zhHansName: FootballDataClubIDs.chineseNames[id], shortName: shortName ?? name),
+                crestURL: url?.scheme?.lowercased() == "https" && url?.host != nil ? url : nil)
         }
         var starters: Lineup? {
             guard let id, let players = lineup?.compactMap(\.player), !players.isEmpty else { return nil }

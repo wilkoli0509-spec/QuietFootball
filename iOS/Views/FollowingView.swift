@@ -14,26 +14,32 @@ struct FollowingView: View {
     var body: some View {
         VStack(spacing: 0) {
             if dependencies.isDemo { MockNotice() }
-            List {
-                if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
-                if favorites.teamIDs.isEmpty {
-                    ContentUnavailableView {
-                        Label("关注你的球队", systemImage: "star")
-                    } description: { Text("收藏保存在本机，随时查看球队近期比赛") }
-                    actions: { Button("选择球队") { showTeams = true } }
-                } else if let matches = model.value, !matches.isEmpty {
-                    Section("近 7 天及未来 7 天") {
-                        ForEach(matches) { match in
-                            NavigationLink(value: match.id) {
-                                MatchRow(match: match, localization: dependencies.localization, showDate: true)
-                                    .foregroundStyle(.primary)
-                            }.buttonStyle(.plain)
-                        }
+            ScrollView {
+                VStack(spacing: 12) {
+                    if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
+                    if favorites.teamIDs.isEmpty {
+                        ContentUnavailableView {
+                            Label("关注你的球队", systemImage: "star")
+                        } description: { Text("收藏保存在本机，随时查看球队近期比赛") }
+                        actions: { Button("选择球队") { showTeams = true } }
+                    } else if let matches = model.value, !matches.isEmpty {
+                        Text("近 7 天及未来 7 天").font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        LazyVStack(spacing: 0) {
+                            ForEach(matches) { match in
+                                if match.id != matches.first?.id { Divider().padding(.horizontal, 12) }
+                                NavigationLink(value: match.id) {
+                                    MatchRow(match: match, localization: dependencies.localization, showDate: true)
+                                        .foregroundStyle(.primary)
+                                }.buttonStyle(.plain)
+                            }
+                        }.padding(.horizontal, 10)
+                        .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                    } else {
+                        LoadingOrEmpty(loading: model.isLoading, title: "近期暂无比赛", message: "已收藏球队在这段时间没有比赛")
                     }
-                } else {
-                    LoadingOrEmpty(loading: model.isLoading, title: "近期暂无比赛", message: "已收藏球队在这段时间没有比赛")
-                }
-            }.refreshable { await reload() }
+                }.padding()
+            }.background(Color(uiColor: .systemGroupedBackground)).refreshable { await reload() }
         }
         .navigationTitle("关注").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("管理球队") { showTeams = true } }
@@ -77,6 +83,7 @@ struct TeamSelectionView: View {
                         ForEach(teams.filter { $0.leagueID == league }) { team in
                             Button { favorites.toggle(team.id) } label: {
                                 HStack {
+                                    TeamCrest(team: team)
                                     Text(dependencies.localization.team(team.name)).foregroundStyle(.primary)
                                     Spacer()
                                     Image(systemName: favorites.teamIDs.contains(team.id) ? "star.fill" : "star")

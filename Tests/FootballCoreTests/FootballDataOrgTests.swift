@@ -121,3 +121,42 @@ final class FootballDataOrgTests: XCTestCase {
         XCTAssertEqual(demo.load(), [101, 9999])
     }
 }
+
+extension FootballDataOrgTests {
+    func testEveryClubIn2026SeasonSnapshotHasAChineseName() throws {
+        struct Roster: Decodable {
+            let competition, startDate: String
+            let teams: [FootballDataV4.Club]
+        }
+        let file = try XCTUnwrap(Bundle.module.url(forResource: "clubs-2026-27", withExtension: "json", subdirectory: "Fixtures"))
+        let rosters = try JSONDecoder().decode([Roster].self, from: Data(contentsOf: file))
+        let expected = ["PL": 20, "PD": 20, "BL1": 18, "SA": 20, "FL1": 18]
+        XCTAssertEqual(Set(rosters.map(\.competition)), Set(expected.keys))
+        var ids = Set<Int>()
+        let localization = FootballEntityLocalization()
+        for roster in rosters {
+            let league = try XCTUnwrap(LeagueID.allCases.first { $0.competitionCode == roster.competition })
+            XCTAssertTrue(roster.startDate.hasPrefix("2026-"))
+            XCTAssertEqual(roster.teams.count, expected[roster.competition])
+            for club in roster.teams {
+                let team = try XCTUnwrap(club.team(in: league))
+                XCTAssertTrue(ids.insert(team.id).inserted)
+                let name = try XCTUnwrap(team.name.zhHansName, team.name.officialName)
+                XCTAssertTrue(name.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }, name)
+                XCTAssertEqual(localization.team(team.name), name)
+                XCTAssertEqual(team.crestURL?.absoluteString, club.crest)
+            }
+        }
+        XCTAssertEqual(ids.count, 96)
+        XCTAssertEqual(FootballDataClubIDs.chineseNames[560], "拉科鲁尼亚")
+        XCTAssertEqual(FootballDataClubIDs.chineseNames[322], "赫尔城")
+    }
+
+    func testUnlistedClubKeepsEnglishAndMissingCrest() throws {
+        let data = Data(#"{"id":999999,"name":"Unlisted Football Club","shortName":"Unlisted"}"#.utf8)
+        let club = try JSONDecoder().decode(FootballDataV4.Club.self, from: data)
+        let team = try XCTUnwrap(club.team(in: .premierLeague))
+        XCTAssertEqual(FootballEntityLocalization().team(team.name), "Unlisted")
+        XCTAssertNil(team.crestURL)
+    }
+}

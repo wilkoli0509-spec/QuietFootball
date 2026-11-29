@@ -23,6 +23,7 @@ public struct Team: Identifiable, Codable, Hashable, Sendable {
     public let id: Int
     public let leagueID: LeagueID
     public let name: FootballEntityName
+    public var crestURL: URL? = nil
 }
 public enum Position: String, Codable, Sendable {
     case goalkeeper, defender, midfielder, forward

@@ -65,3 +65,41 @@ public struct FootballEntityLocalization: Sendable {
         }
     }
 }
+
+extension FootballDataClubIDs {
+    // Provider IDs and demo IDs use separate namespaces. Keep the Phase 1 translations.
+    static let chineseNames: [Int: String] = {
+        let phaseOne = MockFootballDataProvider.sampleTeams.compactMap { team -> (Int, String)? in
+            guard let id = fromMock[team.id], let name = team.name.zhHansName else { return nil }
+            return (id, name)
+        }
+        let additions = [
+            // PL
+            58: "阿斯顿维拉", 62: "埃弗顿", 63: "富勒姆", 67: "纽卡斯尔联",
+            71: "桑德兰", 73: "托特纳姆热刺", 322: "赫尔城", 341: "利兹联",
+            349: "伊普斯维奇", 351: "诺丁汉森林", 354: "水晶宫", 397: "布莱顿",
+            402: "布伦特福德", 1044: "伯恩茅斯", 1076: "考文垂",
+            // PD
+            79: "奥萨苏纳", 80: "西班牙人", 82: "赫塔费", 84: "马拉加",
+            87: "巴列卡诺", 88: "莱万特", 90: "皇家贝蒂斯", 92: "皇家社会",
+            94: "比利亚雷亚尔", 95: "巴伦西亚", 263: "阿拉维斯", 285: "埃尔切",
+            558: "塞尔塔", 559: "塞维利亚", 560: "拉科鲁尼亚", 5335: "桑坦德竞技",
+            // BL1
+            1: "科隆", 2: "霍芬海姆", 6: "沙尔克04", 7: "汉堡",
+            10: "斯图加特", 12: "云达不莱梅", 15: "美因茨", 16: "奥格斯堡",
+            17: "弗赖堡", 18: "门兴格拉德巴赫", 19: "法兰克福", 28: "柏林联合",
+            29: "帕德博恩", 719: "埃尔弗斯贝格",
+            // SA
+            99: "佛罗伦萨", 100: "罗马", 102: "亚特兰大", 103: "博洛尼亚",
+            104: "卡利亚里", 107: "热那亚", 110: "拉齐奥", 112: "帕尔马",
+            115: "乌迪内斯", 454: "威尼斯", 470: "弗罗西诺内", 471: "萨索洛",
+            586: "都灵", 5890: "莱切", 5911: "蒙扎", 7397: "科莫",
+            // FL1
+            511: "图卢兹", 512: "布雷斯特", 519: "欧塞尔", 521: "里尔",
+            522: "尼斯", 525: "洛里昂", 529: "雷恩", 531: "特鲁瓦",
+            532: "昂热", 533: "勒阿弗尔", 535: "勒芒", 546: "朗斯",
+            576: "斯特拉斯堡", 1045: "巴黎FC",
+        ]
+        return Dictionary(uniqueKeysWithValues: phaseOne).merging(additions) { existing, _ in existing }
+    }()
+}

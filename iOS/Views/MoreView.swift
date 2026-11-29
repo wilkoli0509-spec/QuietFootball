@@ -9,7 +9,7 @@ struct MoreView: View {
                 InfoPage(title: "数据来源", text: dependencies.isDemo ? "当前显示本地演示数据。" : "Football data provided by the Football-Data.org API. 比分延迟更新，时间均为北京时间。")
             }
             NavigationLink("关于我们") {
-                InfoPage(title: "关于我们", text: "静球 · V0.1 Phase 1\n为中国足球迷提供简洁、快速的足球比赛信息。无广告、无社区。")
+                InfoPage(title: "关于我们", text: "静球 · V\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")\n为中国足球迷提供简洁、快速的足球比赛信息。无广告、无社区。")
             }
             NavigationLink("语言") { InfoPage(title: "语言", text: "简体中文\n当前版本仅支持简体中文。") }
             NavigationLink("隐私政策") {

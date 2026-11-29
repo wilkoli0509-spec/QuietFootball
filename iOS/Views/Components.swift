@@ -2,6 +2,7 @@ import SwiftUI
 import FootballCore
 
 enum FootballTime {
+    static func day(_ date: Date) -> String { formatted(date, pattern: "M月d日") }
     static func time(_ date: Date) -> String { formatted(date, pattern: "HH:mm") }
     static func date(_ date: Date) -> String { formatted(date, pattern: "M月d日 HH:mm") }
     private static func formatted(_ date: Date, pattern: String) -> String {
@@ -26,26 +27,43 @@ struct MatchRow: View {
     let match: FootballMatch
     let localization: FootballEntityLocalization
     var showDate = false
+    @ScaledMetric(relativeTo: .subheadline) private var centerWidth = 64
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(showDate ? FootballTime.date(match.kickoff) : FootballTime.time(match.kickoff))
-                    .font(.caption).monospacedDigit()
+        HStack(spacing: 5) {
+            teamLabel(match.home, home: true)
+            TeamCrest(team: match.home)
+            VStack(spacing: 2) {
+                if showDate {
+                    Text(FootballTime.day(match.kickoff)).font(.caption2).foregroundStyle(.secondary)
+                }
+                Text(resultText)
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
                 Text(localization.status(match.status, minute: match.minute))
-                    .font(.caption).foregroundStyle(match.status.isLive ? Color.accentColor : .secondary)
+                    .font(.caption2)
+                    .foregroundStyle(match.status.isLive ? Color(uiColor: .systemGreen) : .secondary)
             }
-            .frame(width: showDate ? 92 : 60, alignment: .leading)
-            VStack(alignment: .leading, spacing: 7) {
-                Text(localization.team(match.home.name))
-                Text(localization.team(match.away.name))
-            }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-            VStack(spacing: 7) {
-                Text(match.score.map { String($0.home) } ?? "–")
-                Text(match.score.map { String($0.away) } ?? "–")
-            }.font(.subheadline.weight(.semibold)).monospacedDigit()
+            .frame(width: centerWidth)
+            TeamCrest(team: match.away)
+            teamLabel(match.away, home: false)
         }
         .padding(.vertical, 4)
+        .frame(minHeight: 54)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    private var resultText: String {
+        if match.status == .scheduled { return FootballTime.time(match.kickoff) }
+        if let score = match.score { return "\(score.home) - \(score.away)" }
+        return "–"
+    }
+
+    private func teamLabel(_ team: Team, home: Bool) -> some View {
+        Text(localization.team(team.name))
+            .font(.subheadline)
+            .multilineTextAlignment(home ? .trailing : .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: home ? .trailing : .leading)
     }
 }
 @MainActor
