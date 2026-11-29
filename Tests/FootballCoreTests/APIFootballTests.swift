@@ -46,6 +46,22 @@ final class APIFootballTests: XCTestCase {
         XCTAssertEqual(calls.count, 5)
     }
 
+    func testFixtureStatesAndCardEventsWithIncompletePlayerData() throws {
+        let states: [(String, MatchStatus)] = [("NS", .scheduled), ("1H", .firstHalf), ("HT", .halfTime),
+            ("2H", .secondHalf), ("ET", .extraTime), ("P", .penalties), ("FT", .finished),
+            ("AET", .finished), ("PEN", .finished)]
+        for (code, expected) in states {
+            let json = Self.fixture.replacingOccurrences(of: "2H", with: code)
+            let match = try XCTUnwrap(JSONDecoder().decode(APIFixture.self, from: Data(json.utf8)).domain(at: Date()))
+            XCTAssertEqual(match.status, expected)
+            if expected == .scheduled { XCTAssertNil(match.score) }
+        }
+        let card = #"{"type":"Card","detail":"Yellow-Red Card","time":{"elapsed":72},"team":{"id":42},"player":{"id":null,"name":null}}"#
+        let event = try XCTUnwrap(JSONDecoder().decode(APIEvent.self, from: Data(card.utf8)).domain(index: 0))
+        XCTAssertEqual(event.kind, .redCard)
+        XCTAssertNil(event.player)
+    }
+
     func testLazyDetailRoutesAndMissingStatistics() async throws {
         let stub = StubAPI { request in
             let rows: String

@@ -69,7 +69,7 @@ public struct MatchEvent: Identifiable, Codable, Hashable, Sendable {
     public let addedMinute: Int?
     public let teamID: Int
     public let kind: EventKind
-    public let player: Player
+    public let player: Player?
     public let incomingPlayer: Player?
 }
 public struct Lineup: Codable, Hashable, Sendable {

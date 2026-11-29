@@ -35,7 +35,7 @@ struct MatchDetailView: View {
                             Text("\(event.minute)" + (event.addedMinute.map { "+\($0)" } ?? "") + "′")
                                 .monospacedDigit().frame(width: 45, alignment: .leading)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("\(l10n.event(event.kind)) · \(l10n.player(event.player))" + (event.kind == .substitution ? "（换下）" : ""))
+                                Text("\(l10n.event(event.kind)) · \(event.player.map(l10n.player) ?? "球员待确认")" + (event.kind == .substitution ? "（换下）" : ""))
                                 if let incoming = event.incomingPlayer {
                                     Text("换上：\(l10n.player(incoming))").font(.caption)
                                 }

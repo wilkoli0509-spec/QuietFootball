@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 enum APIReadError: Error {
-    case unavailable, quota
+    case unavailable, quota, rateLimited
 }
 
 // The quota belongs to the key. This local counter guards one installation;
@@ -102,9 +102,14 @@ actor APIFootballClient {
                         return snapshot
                     } catch {
                         retryAfter[id] = clock().addingTimeInterval(60)
-                        if case APIReadError.quota = error {
+                        switch error {
+                        case APIReadError.quota:
                             budget.used = 100
                             try persistBudget()
+                        case APIReadError.rateLimited:
+                            budget.blockedUntil = clock().addingTimeInterval(60)
+                            try persistBudget()
+                        default: break
                         }
                         throw error
                     }
@@ -142,6 +147,7 @@ private struct APIEnvelope<Row: Decodable>: Decodable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         if let messages = try? c.decode([String: String].self, forKey: .errors), !messages.isEmpty {
+            if messages.keys.contains(where: { $0.lowercased() == "ratelimit" }) { throw APIReadError.rateLimited }
             if messages.values.contains(where: { $0.localizedCaseInsensitiveContains("day") && $0.localizedCaseInsensitiveContains("limit") }) {
                 throw APIReadError.quota
             }

@@ -88,22 +88,23 @@ struct APIPlayer: Decodable, Sendable {
 struct APIEvent: Decodable, Sendable {
     struct Time: Decodable, Sendable { let elapsed, extra: Int? }
     struct Side: Decodable, Sendable { let id: Int? }
-    let type, detail: String
+    let type: String
+    let detail: String?
     let time: Time
     let team: Side
     let player, assist: APIPlayer?
     func domain(index: Int) -> MatchEvent? {
         let kind: EventKind
-        switch (type.lowercased(), detail.lowercased()) {
+        switch (type.lowercased(), (detail ?? "").lowercased()) {
         case ("goal", "normal goal"), ("goal", "own goal"), ("goal", "penalty"): kind = .goal
         case ("card", "yellow card"): kind = .yellowCard
-        case ("card", "red card"), ("card", "second yellow card"): kind = .redCard
+        case ("card", "red card"), ("card", "yellow-red card"), ("card", "second yellow card"): kind = .redCard
         case ("subst", _): kind = .substitution
         default: return nil
         }
-        guard let minute = time.elapsed, let teamID = team.id, let player = player?.domain else { return nil }
+        guard let minute = time.elapsed, let teamID = team.id else { return nil }
         return MatchEvent(id: index, minute: minute, addedMinute: time.extra, teamID: teamID,
-                          kind: kind, player: player, incomingPlayer: kind == .substitution ? assist?.domain : nil)
+                          kind: kind, player: player?.domain, incomingPlayer: kind == .substitution ? assist?.domain : nil)
     }
 }
 
