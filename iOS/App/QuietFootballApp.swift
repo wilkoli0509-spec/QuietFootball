@@ -14,6 +14,7 @@ struct QuietFootballApp: App {
     var body: some Scene {
         WindowGroup {
             AppShell(dependencies: dependencies)
+                .id(dependencies.isDemo)
                 .preferredColorScheme(testColorScheme)
                 .environment(\.locale, Locale(identifier: "zh_Hans_CN"))
         }

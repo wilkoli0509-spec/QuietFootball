@@ -1,19 +1,28 @@
 import SwiftUI
+import UIKit
 import FootballCore
 
 @MainActor
 final class AppDependencies: ObservableObject {
-    let provider: any FootballDataProvider
+    @Published private(set) var isDemo: Bool
+    private let configuredProvider: any FootballDataProvider
+    private let configuredFavorites: FavoritesStore
+    private(set) var provider: any FootballDataProvider
+    var canRetry: Bool { isDemo && !(configuredProvider is MockFootballDataProvider) }
     let localization: FootballEntityLocalization
-    let favorites: FavoritesStore
+    private(set) var favorites: FavoritesStore
     init(provider: any FootballDataProvider = MockFootballDataProvider(),
          repository: any FavoritesRepository = UserDefaultsFavoritesRepository()) {
+        configuredProvider = provider
+        configuredFavorites = FavoritesStore(repository: repository)
+        isDemo = provider is MockFootballDataProvider
         self.provider = provider
         localization = FootballEntityLocalization()
-        favorites = FavoritesStore(repository: repository)
+        favorites = configuredFavorites
     }
     static func runtime() -> AppDependencies {
         #if DEBUG
+        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" { return .preview() }
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
             let suite = "quietfootball.ui-tests"
             let defaults = UserDefaults(suiteName: suite)!
@@ -23,7 +32,30 @@ final class AppDependencies: ObservableObject {
             return AppDependencies(repository: UserDefaultsFavoritesRepository(defaults: defaults))
         }
         #endif
-        return AppDependencies()
+        let data = NSDataAsset(name: "FootballDataToken")?.data
+        let token = data.flatMap { String(data: $0, encoding: .utf8) }?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !token.isEmpty else { return AppDependencies() }
+        return AppDependencies(provider: FootballDataOrgProvider(token: token),
+                               repository: UserDefaultsFavoritesRepository(footballDataIDs: true))
+    }
+    // Switch the whole session, including its favorites namespace and navigation.
+    // A detail ID from a real fixture must never be looked up in the demo catalogue.
+    func read<T>(_ operation: (any FootballDataProvider) async throws -> T) async throws -> T {
+        do { return try await operation(provider) }
+        catch {
+            try Task.checkCancellation()
+            guard !isDemo, !(error is CancellationError) else { throw error }
+            provider = MockFootballDataProvider()
+            favorites = FavoritesStore(repository: UserDefaultsFavoritesRepository())
+            isDemo = true
+            throw CancellationError()
+        }
+    }
+    func retryConfiguredSource() {
+        guard canRetry else { return }
+        provider = configuredProvider
+        favorites = configuredFavorites
+        isDemo = false
     }
     static func preview() -> AppDependencies {
         AppDependencies(repository: PreviewFavoritesRepository())

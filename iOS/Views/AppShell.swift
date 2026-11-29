@@ -10,7 +10,7 @@ struct AppShell: View {
                 .tabItem { Label("比赛", systemImage: "sportscourt") }.tag(0)
             NavigationStack { FollowingView(dependencies: dependencies, favorites: dependencies.favorites, isActive: selectedTab == 1) }
                 .tabItem { Label("关注", systemImage: "star") }.tag(1)
-            NavigationStack { MoreView() }
+            NavigationStack { MoreView(dependencies: dependencies) }
                 .tabItem { Label("更多", systemImage: "ellipsis") }.tag(2)
         }.tint(.blue)
     }

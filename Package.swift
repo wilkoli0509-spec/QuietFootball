@@ -6,6 +6,6 @@ let package = Package(
     products: [.library(name: "FootballCore", targets: ["FootballCore"])],
     targets: [
         .target(name: "FootballCore"),
-        .testTarget(name: "FootballCoreTests", dependencies: ["FootballCore"])
+        .testTarget(name: "FootballCoreTests", dependencies: ["FootballCore"], resources: [.copy("Fixtures")])
     ]
 )
