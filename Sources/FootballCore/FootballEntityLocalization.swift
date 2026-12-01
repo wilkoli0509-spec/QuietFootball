@@ -13,6 +13,16 @@ public struct FootballEntityLocalization: Sendable {
     public func team(_ name: FootballEntityName) -> String {
         nonempty(teamChineseNames[name.id]) ?? nonempty(name.zhHansName) ?? nonempty(name.shortName) ?? "球队 #\(name.id)"
     }
+    public func filterTeams(_ teams: [Team], matching query: String) -> [Team] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return teams }
+        return teams.filter { club in
+            [team(club.name), club.name.officialName, club.name.shortName].compactMap { $0 }.contains { name in
+                name.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
+        }
+    }
+
     public func player(_ player: Player) -> String {
         nonempty(playerChineseNames[player.id]) ?? nonempty(player.zhHansName) ?? player.officialName
     }

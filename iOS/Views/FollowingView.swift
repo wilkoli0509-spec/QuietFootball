@@ -6,6 +6,7 @@ struct FollowingView: View {
     let dependencies: AppDependencies
     @ObservedObject var favorites: FavoritesStore
     var isActive = true
+    var select: ((FootballDestination?) -> Void)? = nil
     @StateObject private var model = ResourceViewModel<[FootballMatch]>()
     @State private var showTeams = false
     @State private var isVisible = true
@@ -28,7 +29,7 @@ struct FollowingView: View {
                         LazyVStack(spacing: 0) {
                             ForEach(matches) { match in
                                 if match.id != matches.first?.id { Divider().padding(.horizontal, 12) }
-                                NavigationLink(value: match.id) {
+                                FootballLink(destination: .match(match.id), select: select) {
                                     MatchRow(match: match, localization: dependencies.localization, showDate: true)
                                         .foregroundStyle(.primary)
                                 }.buttonStyle(.plain)
@@ -46,7 +47,6 @@ struct FollowingView: View {
         .sheet(isPresented: $showTeams) {
             NavigationStack { TeamSelectionView(dependencies: dependencies, favorites: favorites) }
         }
-        .navigationDestination(for: Int.self) { MatchDetailView(id: $0, dependencies: dependencies, isActive: isActive) }
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
         .task(id: taskKey) {
@@ -73,28 +73,35 @@ struct TeamSelectionView: View {
     let dependencies: AppDependencies
     @ObservedObject var favorites: FavoritesStore
     @StateObject private var model = ResourceViewModel<[Team]>()
+    @State private var query = ""
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         List {
             if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
             if let teams = model.value {
+                let filtered = dependencies.localization.filterTeams(teams, matching: query)
+                if filtered.isEmpty { ContentUnavailableView.search(text: query) }
                 ForEach(LeagueID.allCases) { league in
-                    Section(dependencies.localization.league(league)) {
-                        ForEach(teams.filter { $0.leagueID == league }) { team in
-                            Button { favorites.toggle(team.id) } label: {
-                                HStack {
-                                    TeamCrest(team: team)
-                                    Text(dependencies.localization.team(team.name)).foregroundStyle(.primary)
-                                    Spacer()
-                                    Image(systemName: favorites.teamIDs.contains(team.id) ? "star.fill" : "star")
-                                }
-                            }.accessibilityValue(favorites.teamIDs.contains(team.id) ? "已关注" : "未关注")
-                            .accessibilityIdentifier("favorite-team-\(team.id)")
+                    let group = filtered.filter { $0.leagueID == league }
+                    if !group.isEmpty {
+                        Section(dependencies.localization.league(league)) {
+                            ForEach(group) { team in
+                                Button { favorites.toggle(team.id) } label: {
+                                    HStack {
+                                        TeamCrest(team: team)
+                                        Text(dependencies.localization.team(team.name)).foregroundStyle(.primary)
+                                        Spacer()
+                                        Image(systemName: favorites.teamIDs.contains(team.id) ? "star.fill" : "star")
+                                    }
+                                }.accessibilityValue(favorites.teamIDs.contains(team.id) ? "已关注" : "未关注")
+                                .accessibilityIdentifier("favorite-team-\(team.id)")
+                            }
                         }
                     }
                 }
             } else if model.isLoading { ProgressView("加载球队") }
         }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索中文或英文队名")
         .navigationTitle("管理球队").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         .task { await reload() }

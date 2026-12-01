@@ -66,3 +66,22 @@ extension ViewModelTests {
         XCTAssertFalse(dependencies.isDemo)
     }
 }
+
+extension ViewModelTests {
+    func testCachedValueIsVisibleWhileRefreshIsSuspended() async {
+        let model = ResourceViewModel<Int>()
+        var refresh: CheckedContinuation<Int, Never>?
+        let request = Task {
+            await model.load(clear: true, cached: { 7 }) {
+                await withCheckedContinuation { refresh = $0 }
+            }
+        }
+        while refresh == nil { await Task.yield() }
+        XCTAssertTrue(model.isLoading)
+        XCTAssertEqual(model.value, 7)
+        refresh?.resume(returning: 9)
+        await request.value
+        XCTAssertFalse(model.isLoading)
+        XCTAssertEqual(model.value, 9)
+    }
+}

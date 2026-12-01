@@ -13,36 +13,70 @@ public struct FootballDataOrgProvider: FootballDataProvider {
         self.clock = clock
     }
 
-    public func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
-        guard interval.duration > 0, teamIDs?.isEmpty != true else { return [] }
-        let now = clock()
-        let threeDays = DateInterval(start: FootballCalendar.day(offset: -1, relativeTo: now).start,
-                                     end: FootballCalendar.day(offset: 1, relativeTo: now).end)
-        let window = interval.start >= threeDays.start && interval.end <= threeDays.end ? threeDays : interval
-        // v4 filters UTC dates with an exclusive dateTo. Cover the entire Beijing
-        // window in one request for the picker, then trim both UTC boundary days locally.
+    // A Beijing day spans two UTC dates. v4 treats dateTo as exclusive.
+    private func queries(for interval: DateInterval) -> [[URLQueryItem]] {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(secondsFromGMT: 0)!
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = utc.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
-        var start = utc.startOfDay(for: window.start)
-        let end = utc.date(byAdding: .day, value: 1, to: utc.startOfDay(for: window.end.addingTimeInterval(-1)))!
-        var found = [FootballMatch]()
+        var start = utc.startOfDay(for: interval.start)
+        let end = utc.date(byAdding: .day, value: 1, to: utc.startOfDay(for: interval.end.addingTimeInterval(-1)))!
+        var queries = [[URLQueryItem]]()
         while start < end {
             let stop = min(end, utc.date(byAdding: .day, value: 10, to: start)!)
             let query = [URLQueryItem(name: "competitions", value: LeagueID.allCases.map(\.competitionCode).joined(separator: ",")),
                          URLQueryItem(name: "dateFrom", value: formatter.string(from: start)),
                          URLQueryItem(name: "dateTo", value: formatter.string(from: stop))]
-            let response = try await client.read(FootballDataV4.Matches.self, path: "matches", query: query, ttl: 180)
-            found += response.matches.compactMap { $0.summary(received: now) }.filter { match in
-                match.kickoff >= interval.start && match.kickoff < interval.end &&
-                    (teamIDs.map { $0.contains(match.home.id) || $0.contains(match.away.id) } ?? true)
-            }
+            queries.append(query)
             start = stop
         }
-        return found.sorted { ($0.kickoff, $0.id) < ($1.kickoff, $1.id) }
+        return queries
+    }
+
+    private func matches(_ response: FootballDataV4.Matches, in interval: DateInterval, teamIDs: Set<Int>?) -> [FootballMatch] {
+        let received = clock()
+        return response.matches.compactMap { $0.summary(received: received) }.filter { match in
+            match.kickoff >= interval.start && match.kickoff < interval.end &&
+                (teamIDs.map { $0.contains(match.home.id) || $0.contains(match.away.id) } ?? true)
+        }.sorted { ($0.kickoff, $0.id) < ($1.kickoff, $1.id) }
+    }
+
+    public func cachedMatches(on day: DateInterval) async -> [FootballMatch]? {
+        // Also read the three-day cache keys written by build 9 for days they cover.
+        let windows = [day] + [0, -1, 1].map { offset in
+            DateInterval(start: FootballCalendar.day(offset: offset - 1, relativeTo: day.start).start,
+                         end: FootballCalendar.day(offset: offset + 1, relativeTo: day.start).end)
+        }
+        for window in windows {
+            guard let query = queries(for: window).first else { continue }
+            if let snapshot = await client.cached(FootballDataV4.Matches.self, path: "matches", query: query) {
+                return matches(snapshot, in: day, teamIDs: nil)
+            }
+        }
+        return nil
+    }
+
+    public func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
+        guard interval.duration > 0, teamIDs?.isEmpty != true else { return [] }
+        var found = [FootballMatch]()
+        for query in queries(for: interval) {
+            do {
+                let response = try await client.read(FootballDataV4.Matches.self, path: "matches", query: query, ttl: 180)
+                found += matches(response, in: interval, teamIDs: teamIDs)
+            } catch {
+                try Task.checkCancellation()
+                if interval == FootballCalendar.day(offset: 0, relativeTo: interval.start),
+                   let cached = await cachedMatches(on: interval) {
+                    return cached.filter { match in
+                        teamIDs.map { $0.contains(match.home.id) || $0.contains(match.away.id) } ?? true
+                    }
+                }
+                throw error
+            }
+        }
+        return found
     }
 
     public func standings(for leagueID: LeagueID) async throws -> [Standing] {
@@ -55,7 +89,12 @@ public struct FootballDataOrgProvider: FootballDataProvider {
 
     public func teams() async throws -> [Team] {
         var teams = [Team]()
-        for league in LeagueID.allCases { teams += try await standings(for: league).map(\.team) }
+        for league in LeagueID.allCases {
+            let roster = try await client.read(FootballDataV4.Teams.self,
+                path: "competitions/\(league.competitionCode)/teams", ttl: 86_400)
+            guard roster.competition.league == league else { throw URLError(.cannotParseResponse) }
+            teams += roster.teams.compactMap { $0.team(in: league) }
+        }
         return teams
     }
 

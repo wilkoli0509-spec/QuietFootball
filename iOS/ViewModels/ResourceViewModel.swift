@@ -8,7 +8,8 @@ final class ResourceViewModel<Value>: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
     private var requestID = UUID()
-    func load(clear: Bool = false, operation: () async throws -> Value) async {
+    func load(clear: Bool = false, cached: (() async -> Value?)? = nil,
+              operation: () async throws -> Value) async {
         let request = UUID()
         requestID = request
         if clear { value = nil }
@@ -16,6 +17,12 @@ final class ResourceViewModel<Value>: ObservableObject {
         errorMessage = nil
         defer { if requestID == request { isLoading = false } }
         do {
+            if let cached {
+                let snapshot = await cached()
+                try Task.checkCancellation()
+                guard requestID == request else { return }
+                if let snapshot { value = snapshot }
+            }
             let result = try await operation()
             try Task.checkCancellation()
             guard requestID == request else { return }
