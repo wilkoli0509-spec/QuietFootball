@@ -72,7 +72,9 @@ final class NativeAcceptanceTests: XCTestCase {
             let row = app.buttons["match-3010"]
             XCTAssertTrue(row.isHittable)
             XCTAssertTrue(app.segmentedControls["sidebar-tabs"].exists)
-            XCTAssertLessThan(row.frame.midX, app.navigationBars["比赛详情"].frame.minX)
+            let score = app.descendants(matching: .any).matching(identifier: "detail-score-3010").firstMatch
+            XCTAssertTrue(score.waitForExistence(timeout: 10))
+            XCTAssertLessThan(row.frame.maxX, score.frame.midX)
         }
         capture("04-pregame-detail")
         returnToMatches()
