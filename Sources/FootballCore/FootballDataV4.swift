@@ -133,6 +133,8 @@ enum FootballDataV4 {
 
     struct Matches: Decodable { let matches: [Match] }
 
+    struct Teams: Decodable { let competition: Competition; let teams: [Club] }
+
     struct Standings: Decodable {
         struct Group: Decodable {
             struct Row: Decodable {

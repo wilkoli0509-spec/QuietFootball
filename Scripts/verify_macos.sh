@@ -34,13 +34,13 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
     version = re.search(r"iOS-(\d+)", runtime)
     if version and int(version.group(1)) >= 17:
         for device in devices:
-            if device.get("isAvailable") and device["name"].startswith("iPhone"):
-                if os.environ.get("SIMULATOR_MODEL") and device["name"] != os.environ["SIMULATOR_MODEL"]:
-                    continue
+            model = os.environ.get("SIMULATOR_MODEL", "iPhone")
+            matches = device["name"].startswith(model) if model in ("iPhone", "iPad") else device["name"] == model
+            if device.get("isAvailable") and matches:
                 major = int(version.group(1))
                 items.append((major == sdk_major, major, device["name"], device["udid"]))
 if not items:
-    sys.exit("请先安装 iOS 17+ 的 iPhone 模拟器运行时。")
+    sys.exit("请先安装 iOS 17+ 的 对应设备的模拟器运行时。")
 print(sorted(items, reverse=True)[0][3])
 ' "$SDK_MAJOR")"
 fi

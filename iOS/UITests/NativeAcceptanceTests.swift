@@ -15,6 +15,10 @@ final class NativeAcceptanceTests: XCTestCase {
     }
     // Duo can put navigation controls in a vertical toolbar outside the navigation bar.
     private func selectTab(_ name: String) {
+        if app.segmentedControls["sidebar-tabs"].exists {
+            app.segmentedControls["sidebar-tabs"].buttons[name].tap()
+            return
+        }
         let target = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
         if !target.exists {
             print(app.debugDescription)
@@ -22,6 +26,7 @@ final class NativeAcceptanceTests: XCTestCase {
         target.tap()
     }
     private func returnToMatches() {
+        if app.buttons["今天"].exists && app.buttons["今天"].isHittable { return }
         let systemBack = app.buttons.matching(NSPredicate(
             format: "identifier == 'BackButton' OR label IN %@", ["返回", "Back", "比赛"]
         )).allElementsBoundByIndex.first { $0.isHittable }
@@ -63,6 +68,14 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["首发阵容"].exists)
         XCTAssertFalse(app.staticTexts["比赛事件"].exists)
         XCTAssertFalse(app.staticTexts["基础统计 · 主 / 客"].exists)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let row = app.buttons["match-3010"]
+            XCTAssertTrue(row.isHittable)
+            XCTAssertTrue(app.segmentedControls["sidebar-tabs"].exists)
+            let score = app.descendants(matching: .any).matching(identifier: "detail-score-3010").firstMatch
+            XCTAssertTrue(score.waitForExistence(timeout: 10))
+            XCTAssertLessThan(row.frame.maxX, score.frame.midX)
+        }
         capture("04-pregame-detail")
         returnToMatches()
         app.buttons["今天"].tap()

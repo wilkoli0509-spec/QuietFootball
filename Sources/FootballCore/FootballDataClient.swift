@@ -44,18 +44,36 @@ actor FootballDataClient {
         return (data, http)
     }
 
-    func read<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem] = [],
-                                       ttl: TimeInterval) async throws -> T {
-        try Task.checkCancellation()
+    private func url(for path: String, query: [URLQueryItem]) throws -> URL {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = "api.football-data.org"
         parts.path = "/v4/" + path
         if !query.isEmpty { parts.queryItems = query }
         guard let url = parts.url else { throw URLError(.badURL) }
+        return url
+    }
+
+    private func file(for url: URL) -> URL {
         let hash = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
-        let file = directory.appendingPathComponent(hash)
-        let cached = memory[url] ?? (try? JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: file)))
+        return directory.appendingPathComponent(hash)
+    }
+
+    private func snapshot(for url: URL) -> Snapshot? {
+        memory[url] ?? (try? JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: file(for: url))))
+    }
+
+    func cached<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem]) -> T? {
+        guard let url = try? url(for: path, query: query), let snapshot = snapshot(for: url) else { return nil }
+        return try? Self.decode(type, snapshot.body)
+    }
+
+    func read<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem] = [],
+                                       ttl: TimeInterval) async throws -> T {
+        try Task.checkCancellation()
+        let url = try url(for: path, query: query)
+        let file = file(for: url)
+        let cached = snapshot(for: url)
         if let cached, Date().timeIntervalSince(cached.received) < ttl,
            let value = try? Self.decode(type, cached.body) { return value }
 

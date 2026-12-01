@@ -8,10 +8,18 @@ concurrency:
   cancel-in-progress: true
 jobs:
   validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: iPhone Duo
+            artifact: QuietFootball-Native-Review
+          - model: iPad
+            artifact: QuietFootball-iPad-Review
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
-      SIMULATOR_MODEL: iPhone Duo
+      SIMULATOR_MODEL: ${{ matrix.model }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +29,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: QuietFootball-Native-Review
+          name: ${{ matrix.artifact }}
           path: TestResults/
           if-no-files-found: warn
           retention-days: 14

@@ -19,6 +19,7 @@ struct MatchDetailView: View {
                 Section {
                     VStack(spacing: 12) {
                         MatchRow(match: detail.match, localization: l10n)
+                            .accessibilityIdentifier("detail-score-\(detail.match.id)")
                         if let half = detail.match.halfTimeScore {
                             Text("半场 \(half.home) : \(half.away)").font(.caption)
                         }

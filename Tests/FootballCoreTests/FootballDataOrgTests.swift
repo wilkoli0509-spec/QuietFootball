@@ -32,7 +32,7 @@ final class FootballDataOrgTests: XCTestCase {
         FootballDataOrgProvider(client: client(stub), clock: { [now] in now })
     }
 
-    func testThreeBeijingDaysShareOneUTCQueryAndFilterAtMidnight() async throws {
+    func testEachSelectedBeijingDayUsesOneCombinedQueryAndFiltersAtMidnight() async throws {
         let stub = OfflineTransport("matches")
         let source = provider(stub)
         async let yesterday = source.matches(in: FootballCalendar.day(offset: -1, relativeTo: now), teamIDs: nil)
@@ -47,12 +47,16 @@ final class FootballDataOrgTests: XCTestCase {
         XCTAssertEqual(second.first?.score, Score(home: 2, away: 1))
         XCTAssertEqual(second.first?.halfTimeScore, Score(home: 1, away: 0))
         let calls = await stub.requests
-        XCTAssertEqual(calls.count, 1)
-        let url = try XCTUnwrap(calls.first?.url)
+        let again = try await source.matches(in: FootballCalendar.day(offset: 0, relativeTo: now), teamIDs: nil)
+        XCTAssertEqual(again.map(\.id), [9001])
+        let afterRevisit = await stub.requests
+        XCTAssertEqual(calls.count, 3)
+        XCTAssertEqual(afterRevisit.count, 3)
+        let url = try XCTUnwrap(calls.compactMap(\.url).first { $0.query?.contains("dateFrom=2026-11-28") == true })
         XCTAssertEqual(url.path, "/v4/matches")
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
         XCTAssertEqual(query, [URLQueryItem(name: "competitions", value: "PL,PD,BL1,SA,FL1"),
-                               URLQueryItem(name: "dateFrom", value: "2026-11-27"), URLQueryItem(name: "dateTo", value: "2026-12-01")])
+                               URLQueryItem(name: "dateFrom", value: "2026-11-28"), URLQueryItem(name: "dateTo", value: "2026-11-30")])
     }
 
     func testTotalStandingsAndPersistentSnapshot() async throws {
@@ -158,5 +162,68 @@ extension FootballDataOrgTests {
         let team = try XCTUnwrap(club.team(in: .premierLeague))
         XCTAssertEqual(FootballEntityLocalization().team(team.name), "Unlisted")
         XCTAssertNil(team.crestURL)
+    }
+}
+
+extension FootballDataOrgTests {
+    func testExpiredDiskDayIsAvailableBeforeRevalidationWithoutARequest() async throws {
+        let today = FootballCalendar.day(offset: 0, relativeTo: now)
+        let seed = OfflineTransport("matches")
+        _ = try await provider(seed).matches(in: today, teamIDs: nil)
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let file = try XCTUnwrap(files.first { $0.lastPathComponent != "request-window" })
+        var snapshot = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        snapshot["received"] = Date.distantPast.timeIntervalSinceReferenceDate
+        try JSONSerialization.data(withJSONObject: snapshot).write(to: file)
+
+        let stub = OfflineTransport("matches")
+        let relaunched = provider(stub)
+        let cached = await relaunched.cachedMatches(on: today)
+        XCTAssertEqual(cached?.map(\.id), [9001])
+        let beforeRefresh = await stub.requests
+        XCTAssertTrue(beforeRefresh.isEmpty)
+        _ = try await relaunched.matches(in: today, teamIDs: nil)
+        let afterRefresh = await stub.requests
+        XCTAssertEqual(afterRefresh.map { $0.url?.path }, ["/v4/matches"])
+    }
+
+    func testUpgradeCanDisplayBuildNineSnapshotOffline() async throws {
+        let today = FootballCalendar.day(offset: 0, relativeTo: now)
+        let query = [URLQueryItem(name: "competitions", value: "PL,PD,BL1,SA,FL1"),
+                     URLQueryItem(name: "dateFrom", value: "2026-11-27"), URLQueryItem(name: "dateTo", value: "2026-12-01")]
+        _ = try await client(OfflineTransport("matches")).read(FootballDataV4.Matches.self, path: "matches", query: query, ttl: 180)
+        let unavailable = OfflineTransport("matches", status: 503)
+        let relaunched = provider(unavailable)
+        let cached = await relaunched.cachedMatches(on: today)
+        XCTAssertEqual(cached?.map(\.id), [9001])
+        let result = try await relaunched.matches(in: today, teamIDs: nil)
+        XCTAssertEqual(result.map(\.id), [9001])
+    }
+
+    func testDateStripSpans181BeijingDaysAcrossLeapDayAndYearBoundary() throws {
+        let anchor = try XCTUnwrap(ISO8601DateFormatter().date(from: "2024-02-28T16:01:00Z"))
+        let offsets = FootballCalendar.matchDayOffsets
+        let days = offsets.map { FootballCalendar.day(offset: $0, relativeTo: anchor) }
+        XCTAssertEqual(days.count, 181)
+        XCTAssertEqual(days[0].start, ISO8601DateFormatter().date(from: "2023-11-30T16:00:00Z"))
+        XCTAssertEqual(days[180].start, ISO8601DateFormatter().date(from: "2024-05-28T16:00:00Z"))
+        for (previous, next) in zip(days, days.dropFirst()) { XCTAssertEqual(previous.end, next.start) }
+        XCTAssertEqual([-2, -1, 0, 1, 2].map { FootballCalendar.matchDayTitle(offset: $0, date: days[90 + $0].start) },
+                       ["周二", "昨天", "今天", "明天", "周六"])
+    }
+
+    func testTeamSearchMatchesChineseOfficialAndShortNames() throws {
+        let data = Data(#"[{"id":263,"name":"Deportivo Alavés","shortName":"Alavés"},{"id":560,"name":"RC Deportivo La Coruña","shortName":"Dépor"}]"#.utf8)
+        let teams = try JSONDecoder().decode([FootballDataV4.Club].self, from: data).compactMap { $0.team(in: .laLiga) }
+        let l10n = FootballEntityLocalization()
+        func ids(_ q: String) -> [Int] { l10n.filterTeams(teams, matching: q).map(\.id) }
+        XCTAssertEqual(ids("科鲁"), [560])
+        XCTAssertEqual(ids(" ALAVES "), [263])
+        XCTAssertEqual(ids("EPORTIVO"), [263, 560])
+        XCTAssertEqual(ids("  "), [263, 560])
+        XCTAssertEqual(ids("毕尔巴鄂"), [])
+        let alias = Team(id: 57, leagueID: .premierLeague,
+                         name: FootballEntityName(id: 57, officialName: "Arsenal FC", zhHansName: "阿森纳", shortName: "Gunners"))
+        XCTAssertEqual(l10n.filterTeams([alias], matching: "unner").map(\.id), [57])
     }
 }
