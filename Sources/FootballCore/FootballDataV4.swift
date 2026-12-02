@@ -21,7 +21,28 @@ enum FootballDataV4 {
 
     struct Person: Decodable {
         let id: Int?
-        let name, position: String?
+        struct Contract: Decodable { let until: String? }
+        struct CurrentTeam: Decodable { let id: Int?; let contract: Contract? }
+        let name, position, dateOfBirth, nationality: String?
+        let shirtNumber: Int?
+        let contract: Contract?
+        let currentTeam: CurrentTeam?
+
+        // A folded or malformed optional profile field must not discard a match's other players.
+        private enum CodingKeys: String, CodingKey { case id, name, position, dateOfBirth, nationality, shirtNumber, contract, currentTeam }
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            id = try? values.decode(Int.self, forKey: .id)
+            name = try? values.decode(String.self, forKey: .name)
+            position = try? values.decode(String.self, forKey: .position)
+            dateOfBirth = try? values.decode(String.self, forKey: .dateOfBirth)
+            nationality = try? values.decode(String.self, forKey: .nationality)
+            shirtNumber = (try? values.decode(Int.self, forKey: .shirtNumber))
+                ?? (try? values.decode(String.self, forKey: .shirtNumber)).flatMap { Int($0) }
+            contract = try? values.decode(Contract.self, forKey: .contract)
+            currentTeam = try? values.decode(CurrentTeam.self, forKey: .currentTeam)
+        }
+
         var player: Player? {
             guard let id, let name else { return nil }
             let role: Position?
@@ -29,27 +50,30 @@ enum FootballDataV4 {
             case "goalkeeper": role = .goalkeeper
             case let p? where p.contains("back") || p == "defence" || p == "defender": role = .defender
             case let p? where p.contains("midfield"): role = .midfielder
-            case let p? where p.contains("forward") || p.contains("winger") || p == "offence" || p == "striker": role = .forward
+            case let p? where p.contains("forward") || p.contains("winger") || p == "offence" || p == "attack" || p == "striker": role = .forward
             default: role = nil
             }
-            return Player(id: id, officialName: name, zhHansName: nil, nationality: nil, position: role)
+            return Player(id: id, officialName: name, zhHansName: nil, nationality: nationality, position: role,
+                          shirtNumber: shirtNumber, dateOfBirth: dateOfBirth, contractUntil: contract?.until ?? currentTeam?.contract?.until)
         }
     }
 
     struct Club: Decodable {
         let id: Int?
-        let name, shortName, formation, crest: String?
-        let lineup: [Person]?
+        let name, shortName, formation, crest, clubColors: String?
+        let lineup, bench, squad: [Person]?
         func team(in league: LeagueID) -> Team? {
             guard let id, let name else { return nil }
             let url = crest.flatMap { URL(string: $0) }
             return Team(id: id, leagueID: league, name: FootballEntityName(id: id, officialName: name,
                 zhHansName: FootballDataClubIDs.chineseNames[id], shortName: shortName ?? name),
-                crestURL: url?.scheme?.lowercased() == "https" && url?.host != nil ? url : nil)
+                crestURL: url?.scheme?.lowercased() == "https" && url?.host != nil ? url : nil, clubColors: clubColors)
         }
         var starters: Lineup? {
-            guard let id, let players = lineup?.compactMap(\.player), !players.isEmpty else { return nil }
-            return Lineup(teamID: id, formation: formation ?? "", starters: players)
+            let players = lineup?.compactMap(\.player) ?? []
+            let subs = bench?.compactMap(\.player)
+            guard let id, !players.isEmpty || subs?.isEmpty == false else { return nil }
+            return Lineup(teamID: id, formation: formation ?? "", starters: players, substitutes: subs)
         }
     }
 
@@ -68,14 +92,14 @@ enum FootballDataV4 {
         struct Side: Decodable { let id: Int? }
         let minute, injuryTime: Int?
         let team: Side?
-        let scorer, player, playerIn, playerOut: Person?
+        let scorer, assist, player, playerIn, playerOut: Person?
         let card: String?
 
         func event(kind: EventKind, index: Int) -> MatchEvent? {
             guard let minute, let side = team?.id else { return nil }
             let actor = kind == .substitution ? playerOut : (scorer ?? player)
             return MatchEvent(id: index, minute: minute, addedMinute: injuryTime, teamID: side, kind: kind,
-                              player: actor?.player, incomingPlayer: playerIn?.player)
+                              player: actor?.player, incomingPlayer: playerIn?.player, assist: assist?.player)
         }
     }
 

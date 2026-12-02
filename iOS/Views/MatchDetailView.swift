@@ -9,12 +9,15 @@ struct MatchDetailView: View {
     @StateObject private var model = ResourceViewModel<MatchDetail>()
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
-        List {
-            if dependencies.isDemo { MockNotice().listRowInsets(EdgeInsets()) }
-            if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
-            if let detail = model.value {
-                MatchDetailSections(detail: detail, localization: dependencies.localization)
-            } else { LoadingOrEmpty(loading: model.isLoading, title: "暂无比赛详情", message: "请重试") }
+        PlayerProfileHost(localization: dependencies.localization, provider: dependencies.isDemo ? nil : dependencies.provider,
+                          isDemo: dependencies.isDemo) { openPlayer in
+            List {
+                if dependencies.isDemo { MockNotice().listRowInsets(EdgeInsets()) }
+                if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
+                if let detail = model.value {
+                    MatchDetailSections(detail: detail, localization: dependencies.localization, openPlayer: openPlayer)
+                } else { LoadingOrEmpty(loading: model.isLoading, title: "暂无比赛详情", message: "请重试") }
+            }
         }
         .navigationTitle("比赛详情").navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }

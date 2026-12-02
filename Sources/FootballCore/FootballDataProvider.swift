@@ -6,8 +6,10 @@ public protocol FootballDataProvider: Sendable {
     func standings(for leagueID: LeagueID) async throws -> [Standing]
     func matchDetail(id: Int) async throws -> MatchDetail
     func teams() async throws -> [Team]
+    func playerProfile(_ player: Player, teamID: Int) async -> Player
 }
 public extension FootballDataProvider {
+    func playerProfile(_ player: Player, teamID: Int) async -> Player { player }
     func cachedMatches(on day: DateInterval) async -> [FootballMatch]? { nil }
 }
 

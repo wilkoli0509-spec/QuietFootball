@@ -85,3 +85,28 @@ extension ViewModelTests {
         XCTAssertEqual(model.value, 9)
     }
 }
+
+extension ViewModelTests {
+    func testPitchAndPlayerSlotsPreserveDimensionsAtNarrowAndWideSizes() {
+        for width: CGFloat in [240, 330, PitchGeometry.maximumWidth] {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: width / PitchGeometry.aspect)
+            let pitch = PitchGeometry(bounds: bounds)
+            XCTAssertEqual(pitch.field.height / pitch.field.width, 105.0 / 68, accuracy: 0.0001)
+            XCTAssertEqual(pitch.circle.width / pitch.metre, 18.3, accuracy: 0.001)
+            XCTAssertEqual(pitch.circle.height, pitch.circle.width)
+            for top in [true, false] {
+                XCTAssertEqual(pitch.box(depth: 16.5, top: top).width / pitch.metre, 40.32, accuracy: 0.001)
+                XCTAssertEqual(pitch.box(depth: 16.5, top: top).height / pitch.metre, 16.5, accuracy: 0.001)
+            }
+            for formation in [[1, 4, 2, 3, 1], [1, 4, 3, 3]] {
+                for (row, players) in formation.enumerated() {
+                    for column in 0..<players {
+                        let slot = pitch.slot(row: row, column: column, rows: formation.count, columns: players)
+                        XCTAssertTrue(bounds.contains(slot))
+                        XCTAssertGreaterThan(slot.width, 44)
+                    }
+                }
+            }
+        }
+    }
+}

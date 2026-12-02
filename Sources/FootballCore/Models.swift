@@ -24,6 +24,7 @@ public struct Team: Identifiable, Codable, Hashable, Sendable {
     public let leagueID: LeagueID
     public let name: FootballEntityName
     public var crestURL: URL? = nil
+    public var clubColors: String? = nil
 }
 public enum Position: String, Codable, Sendable {
     case goalkeeper, defender, midfielder, forward
@@ -32,15 +33,20 @@ public struct Player: Identifiable, Codable, Hashable, Sendable {
     public let id: Int
     public let officialName: String
     public let zhHansName: String?
-    public let nationality: String? // ISO country code, never inferred from a name.
+    public let nationality: String? // Country name or region code supplied by the source.
     public let position: Position?
     public var shirtNumber: Int? = nil
     public let photoURL: URL?
+    public let dateOfBirth: String?
+    public let contractUntil: String?
     public init(id: Int, officialName: String, zhHansName: String?, nationality: String?,
-                position: Position?, photoURL: URL? = nil, shirtNumber: Int? = nil) {
+                position: Position?, photoURL: URL? = nil, shirtNumber: Int? = nil,
+                dateOfBirth: String? = nil, contractUntil: String? = nil) {
         self.id = id; self.officialName = officialName; self.zhHansName = zhHansName
         self.nationality = nationality; self.position = position; self.photoURL = photoURL
-        self.shirtNumber = shirtNumber
+        self.shirtNumber = shirtNumber.flatMap { $0 > 0 ? $0 : nil }
+        self.dateOfBirth = PlayerProfileDate.valid(dateOfBirth)
+        self.contractUntil = PlayerProfileDate.valid(contractUntil, allowMonth: true)
     }
 }
 public enum MatchStatus: String, Codable, Sendable, CaseIterable {

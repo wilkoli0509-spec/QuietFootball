@@ -98,6 +98,20 @@ public struct FootballDataOrgProvider: FootballDataProvider {
         return teams
     }
 
+    public func playerProfile(_ player: Player, teamID: Int) async -> Player {
+        var result = player
+        if let person = try? await client.read(FootballDataV4.Person.self, path: "persons/\(player.id)", ttl: CachePolicy.profile),
+           let bio = person.player {
+            result = result.fillingMissing(from: bio, sameTeam: person.currentTeam?.id == teamID)
+        }
+        if !Task.isCancelled, result.needsProfileFields,
+           let club = try? await client.read(FootballDataV4.Club.self, path: "teams/\(teamID)", ttl: CachePolicy.profile),
+           club.id == teamID, let member = club.squad?.first(where: { $0.id == player.id })?.player {
+            result = result.fillingMissing(from: member)
+        }
+        return result
+    }
+
     public func matchDetail(id: Int) async throws -> MatchDetail {
         let match = try await client.read(FootballDataV4.Match.self, path: "matches/\(id)", ttl: 180)
         guard match.id == id else { throw FootballDataError.matchNotFound(id) }
