@@ -1,0 +1,132 @@
+import SwiftUI
+import FootballCore
+
+enum DetailPanel: String, CaseIterable {
+    case events = "事件", lineups = "阵容", statistics = "统计"
+}
+
+@MainActor
+struct VirtualMatchView: View {
+    let localization: FootballEntityLocalization
+    @State private var panel = DetailPanel.events
+
+    var body: some View {
+        List {
+            MatchDetailSections(detail: VirtualMatch.detail, localization: localization, panel: $panel)
+        }
+        .navigationTitle("虚拟数据演示").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+@MainActor
+struct MatchDetailSections: View {
+    let detail: MatchDetail
+    let localization: FootballEntityLocalization
+    var panel: Binding<DetailPanel>? = nil
+
+    var body: some View {
+        Section {
+            VStack(spacing: 8) {
+                if let venue = detail.venue {
+                    Text("\(localization.league(detail.match.leagueID)) · \(venue)")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                }
+                MatchRow(match: detail.match, localization: localization)
+                    .accessibilityIdentifier("detail-score-\(detail.match.id)")
+                if let half = detail.match.halfTimeScore {
+                    Text("半场 \(half.home) : \(half.away)").font(.caption)
+                }
+                if panel == nil {
+                    Text(FootballTime.date(detail.match.kickoff)).font(.caption).foregroundStyle(.secondary)
+                }
+            }.frame(maxWidth: .infinity).padding(.vertical, 8)
+        }
+        if let panel {
+            Picker("详情栏目", selection: panel) {
+                ForEach(DetailPanel.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
+            }.pickerStyle(.segmented).accessibilityIdentifier("detail-panels")
+        }
+        if !detail.events.isEmpty && shows(.events) {
+            Section("比赛事件") {
+                ForEach(detail.events) { event in
+                    eventRow(event)
+                }
+            }
+        }
+        if !detail.lineups.isEmpty && shows(.lineups) {
+            MatchLineupsSection(lineups: detail.lineups, match: detail.match, localization: localization)
+        }
+        if !detail.statistics.isEmpty && shows(.statistics) {
+            Section("基础统计 · 主 / 客") {
+                HStack {
+                    Text(localization.team(detail.match.home.name))
+                    Spacer()
+                    Text(localization.team(detail.match.away.name))
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(detail.statistics) { statistic in
+                    StatisticRow(stat: statistic, title: localization.statistic(statistic.kind))
+                }
+            }
+        }
+    }
+
+    private func shows(_ item: DetailPanel) -> Bool { panel == nil || panel?.wrappedValue == item }
+
+    private func eventRow(_ event: MatchEvent) -> some View {
+        let team = event.teamID == detail.match.home.id ? detail.match.home : detail.match.away
+        return HStack(alignment: .top, spacing: 10) {
+            Text("\(event.minute)" + (event.addedMinute.map { "+\($0)" } ?? "") + "′")
+                .font(.subheadline.weight(.semibold)).monospacedDigit().frame(minWidth: 42, alignment: .leading)
+            Group {
+                switch event.kind {
+                case .goal: Image(systemName: "soccerball")
+                case .yellowCard: Image(systemName: "rectangle.portrait.fill").foregroundStyle(.yellow)
+                case .redCard: Image(systemName: "rectangle.portrait.fill").foregroundStyle(.red)
+                case .substitution: Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
+                }
+            }.frame(width: 18).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                let actor = event.player.map(localization.player) ?? "球员待确认"
+                Text("\(localization.event(event.kind)) · \(actor)" + (event.kind == .substitution ? "（换下）" : ""))
+                    .font(.subheadline.weight(.medium))
+                if let assist = event.assist { Text("助攻：\(localization.player(assist))") }
+                if let incoming = event.incomingPlayer { Text("换上：\(localization.player(incoming))") }
+                Text(localization.team(team.name)).foregroundStyle(.secondary)
+            }.font(.caption)
+        }.padding(.vertical, 2).accessibilityElement(children: .combine)
+    }
+}
+
+private struct StatisticRow: View {
+    let stat: MatchStatistic
+    let title: String
+
+    var body: some View {
+        let percent = stat.kind == .possession || stat.kind == .passAccuracy
+        let scale = percent ? 100 : max(1, max(stat.home, stat.away))
+        VStack(spacing: 8) {
+            HStack {
+                Text("\(stat.home)" + (percent ? "%" : "")).fontWeight(.semibold)
+                Spacer()
+                Text(title)
+                Spacer()
+                Text("\(stat.away)" + (percent ? "%" : "")).fontWeight(.semibold)
+            }.font(.subheadline).monospacedDigit()
+            HStack(spacing: 4) {
+                bar(value: stat.home, scale: scale, home: true)
+                bar(value: stat.away, scale: scale, home: false)
+            }.accessibilityHidden(true)
+        }.padding(.vertical, 3).accessibilityElement(children: .combine)
+    }
+
+    private func bar(value: Int, scale: Int, home: Bool) -> some View {
+        GeometryReader { geometry in
+            ZStack(alignment: home ? .trailing : .leading) {
+                Capsule().fill(Color(uiColor: .tertiarySystemFill))
+                Capsule().fill(home ? Color.blue : .orange)
+                    .frame(width: geometry.size.width * CGFloat(min(max(0, value), scale)) / CGFloat(scale))
+            }
+        }.frame(height: 5)
+    }
+}
