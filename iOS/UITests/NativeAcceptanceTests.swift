@@ -113,6 +113,28 @@ final class NativeAcceptanceTests: XCTestCase {
         app.buttons["完成"].tap()
         XCTAssertTrue(app.buttons["选择球队"].waitForExistence(timeout: 10))
     }
+    func testVirtualMatchPreviewFromMore() {
+        launch()
+        selectTab("更多")
+        app.buttons["最终版界面预览（虚拟数据）"].tap()
+        XCTAssertTrue(app.navigationBars["虚拟数据演示"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["西甲 · 里亚索球场"].exists)
+        let panels = app.segmentedControls["detail-panels"]
+        XCTAssertTrue(panels.waitForExistence(timeout: 5))
+        capture("12-virtual-events")
+        panels.buttons["阵容"].tap()
+        let teams = app.segmentedControls["lineup-teams"]
+        XCTAssertTrue(teams.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["拉科鲁尼亚 · 4-2-3-1"].exists)
+        capture("13-virtual-home-lineup")
+        teams.buttons["巴塞罗那"].tap()
+        XCTAssertTrue(app.staticTexts["巴塞罗那 · 4-3-3"].waitForExistence(timeout: 5))
+        capture("14-virtual-away-lineup")
+        panels.buttons["统计"].tap()
+        XCTAssertTrue(app.staticTexts["基础统计 · 主 / 客"].waitForExistence(timeout: 5))
+        capture("15-virtual-statistics")
+    }
+
     func testDarkAppearanceAndMoreScope() {
         launch(dark: true)
         XCTAssertTrue(app.buttons["match-2010"].waitForExistence(timeout: 10))

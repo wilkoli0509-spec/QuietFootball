@@ -2,12 +2,14 @@ import SwiftUI
 import FootballCore
 
 enum FootballDestination: Hashable {
+    case virtualMatch
     case match(Int)
     case standings(LeagueID)
 
     @MainActor @ViewBuilder
     func view(dependencies: AppDependencies, isActive: Bool = true) -> some View {
         switch self {
+        case .virtualMatch: VirtualMatchView(localization: dependencies.localization)
         case let .match(id): MatchDetailView(id: id, dependencies: dependencies, isActive: isActive)
         case let .standings(league): StandingsView(leagueID: league, dependencies: dependencies)
         }
@@ -54,7 +56,7 @@ struct AppShell: View {
                         case 0: MatchesView(dependencies: dependencies, select: { selection = $0 })
                         case 1: FollowingView(dependencies: dependencies, favorites: dependencies.favorites,
                                               select: { selection = $0 })
-                        default: NavigationStack { MoreView(dependencies: dependencies) }
+                        default: NavigationStack { MoreView(dependencies: dependencies, select: { selection = $0 }) }
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -78,7 +80,10 @@ struct AppShell: View {
                         FollowingView(dependencies: dependencies, favorites: dependencies.favorites, isActive: selectedTab == 1)
                             .navigationDestination(for: FootballDestination.self) { $0.view(dependencies: dependencies, isActive: selectedTab == 1) }
                     }.tabItem { Label("关注", systemImage: "star") }.tag(1)
-                    NavigationStack { MoreView(dependencies: dependencies) }
+                    NavigationStack {
+                        MoreView(dependencies: dependencies)
+                            .navigationDestination(for: FootballDestination.self) { $0.view(dependencies: dependencies) }
+                    }
                         .tabItem { Label("更多", systemImage: "ellipsis") }.tag(2)
                 }
             }

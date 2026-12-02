@@ -67,11 +67,15 @@ public struct FootballEntityLocalization: Sendable {
     }
     public func statistic(_ value: StatisticKind) -> String {
         switch value {
-        case .possession: return "控球率 %"
+        case .possession: return "控球率"
         case .shots: return "射门"
         case .shotsOnTarget: return "射正"
         case .corners: return "角球"
         case .fouls: return "犯规"
+        case .offsides: return "越位"
+        case .yellowCards: return "黄牌"
+        case .passes: return "传球"
+        case .passAccuracy: return "传球成功率"
         }
     }
 }

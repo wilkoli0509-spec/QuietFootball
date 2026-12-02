@@ -34,11 +34,13 @@ public struct Player: Identifiable, Codable, Hashable, Sendable {
     public let zhHansName: String?
     public let nationality: String? // ISO country code, never inferred from a name.
     public let position: Position?
+    public var shirtNumber: Int? = nil
     public let photoURL: URL?
     public init(id: Int, officialName: String, zhHansName: String?, nationality: String?,
-                position: Position?, photoURL: URL? = nil) {
+                position: Position?, photoURL: URL? = nil, shirtNumber: Int? = nil) {
         self.id = id; self.officialName = officialName; self.zhHansName = zhHansName
         self.nationality = nationality; self.position = position; self.photoURL = photoURL
+        self.shirtNumber = shirtNumber
     }
 }
 public enum MatchStatus: String, Codable, Sendable, CaseIterable {
@@ -73,13 +75,18 @@ public struct MatchEvent: Identifiable, Codable, Hashable, Sendable {
     public let kind: EventKind
     public let player: Player?
     public let incomingPlayer: Player?
+    public var assist: Player? = nil
 }
 public struct Lineup: Codable, Hashable, Sendable {
     public let teamID: Int
     public let formation: String
     public let starters: [Player]
+    // Each row contains starter IDs, ordered left to right, from goalkeeper to attack.
+    public var pitchRows: [[Int]]? = nil
+    public var substitutes: [Player]? = nil
+    public var coach: String? = nil
 }
-public enum StatisticKind: String, Codable, Sendable { case possession, shots, shotsOnTarget, corners, fouls }
+public enum StatisticKind: String, Codable, Sendable { case possession, shots, shotsOnTarget, corners, fouls, offsides, yellowCards, passes, passAccuracy }
 public struct MatchStatistic: Identifiable, Codable, Hashable, Sendable {
     public var id: StatisticKind { kind }
     public let kind: StatisticKind
@@ -91,6 +98,7 @@ public struct MatchDetail: Codable, Sendable {
     public let events: [MatchEvent]
     public let lineups: [Lineup]
     public let statistics: [MatchStatistic]
+    public var venue: String? = nil
 }
 public struct Standing: Identifiable, Codable, Hashable, Sendable {
     public var id: Int { team.id }

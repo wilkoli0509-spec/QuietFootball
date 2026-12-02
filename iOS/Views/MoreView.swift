@@ -3,8 +3,12 @@ import SwiftUI
 @MainActor
 struct MoreView: View {
     let dependencies: AppDependencies
+    var select: ((FootballDestination?) -> Void)? = nil
     var body: some View {
         List {
+            FootballLink(destination: .virtualMatch, select: select) {
+                Label("最终版界面预览（虚拟数据）", systemImage: "sportscourt")
+            }
             NavigationLink("数据来源") {
                 InfoPage(title: "数据来源", text: dependencies.isDemo ? "当前显示本地演示数据。" : "Football data provided by the Football-Data.org API. 比分延迟更新，时间均为北京时间。")
             }
