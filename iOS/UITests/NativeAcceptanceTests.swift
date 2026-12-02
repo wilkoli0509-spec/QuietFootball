@@ -135,6 +135,41 @@ final class NativeAcceptanceTests: XCTestCase {
         capture("15-virtual-statistics")
     }
 
+    func testPlayerProfilesFromTimelinePitchStartersAndBench() {
+        launch()
+        selectTab("更多")
+        app.buttons["最终版界面预览（虚拟数据）"].tap()
+        let venue = app.staticTexts["西甲 · 里亚索球场"]
+        XCTAssertTrue(venue.waitForExistence(timeout: 10))
+        let columnX = venue.frame.midX - app.frame.minX
+
+        func open(_ identifier: String, name: String, screenshot: String? = nil) {
+            let button = app.buttons[identifier].firstMatch
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            for _ in 0..<12 {
+                if button.exists && button.isHittable { break }
+                let start = origin.withOffset(CGVector(dx: columnX, dy: app.frame.height * 0.78))
+                let end = origin.withOffset(CGVector(dx: columnX, dy: app.frame.height * 0.40))
+                start.press(forDuration: 0.05, thenDragTo: end)
+            }
+            XCTAssertTrue(button.isHittable, identifier)
+            if identifier.hasPrefix("pitch-") { capture("16-formation-pitch") }
+            button.tap()
+            XCTAssertTrue(app.navigationBars["球员情报"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts[name].exists)
+            XCTAssertTrue(app.staticTexts["虚拟数据演示"].exists)
+            if let screenshot { capture(screenshot) }
+            app.buttons["完成"].tap()
+        }
+
+        open("event-player-8110", name: "亚马尔", screenshot: "17-player-profile")
+        open("event-player-8109", name: "莱万多夫斯基")
+        app.segmentedControls["detail-panels"].buttons["阵容"].tap()
+        open("pitch-player-56009", name: "奥巴梅扬")
+        open("roster-player-56001", name: "帕雷尼奥")
+        open("roster-player-56013", name: "埃尔顿·莱特")
+    }
+
     func testDarkAppearanceAndMoreScope() {
         launch(dark: true)
         XCTAssertTrue(app.buttons["match-2010"].waitForExistence(timeout: 10))

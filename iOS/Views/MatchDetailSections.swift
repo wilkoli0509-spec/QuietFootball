@@ -11,8 +11,10 @@ struct VirtualMatchView: View {
     @State private var panel = DetailPanel.events
 
     var body: some View {
-        List {
-            MatchDetailSections(detail: VirtualMatch.detail, localization: localization, panel: $panel)
+        PlayerProfileHost(localization: localization, isDemo: true) { openPlayer in
+            List {
+                MatchDetailSections(detail: VirtualMatch.detail, localization: localization, panel: $panel, openPlayer: openPlayer)
+            }
         }
         .navigationTitle("虚拟数据演示").navigationBarTitleDisplayMode(.inline)
     }
@@ -23,6 +25,7 @@ struct MatchDetailSections: View {
     let detail: MatchDetail
     let localization: FootballEntityLocalization
     var panel: Binding<DetailPanel>? = nil
+    let openPlayer: (Player, Team) -> Void
 
     var body: some View {
         Section {
@@ -54,7 +57,7 @@ struct MatchDetailSections: View {
             }
         }
         if !detail.lineups.isEmpty && shows(.lineups) {
-            MatchLineupsSection(lineups: detail.lineups, match: detail.match, localization: localization)
+            MatchLineupsSection(lineups: detail.lineups, match: detail.match, localization: localization, openPlayer: openPlayer)
         }
         if !detail.statistics.isEmpty && shows(.statistics) {
             Section("基础统计 · 主 / 客") {
@@ -87,14 +90,28 @@ struct MatchDetailSections: View {
                 }
             }.frame(width: 18).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                let actor = event.player.map(localization.player) ?? "球员待确认"
-                Text("\(localization.event(event.kind)) · \(actor)" + (event.kind == .substitution ? "（换下）" : ""))
-                    .font(.subheadline.weight(.medium))
-                if let assist = event.assist { Text("助攻：\(localization.player(assist))") }
-                if let incoming = event.incomingPlayer { Text("换上：\(localization.player(incoming))") }
+                if let actor = event.player {
+                    playerButton(actor, team: team, prefix: localization.event(event.kind) + " · ",
+                                 suffix: event.kind == .substitution ? "（换下）" : "")
+                        .font(.subheadline.weight(.medium))
+                } else { Text("\(localization.event(event.kind)) · 球员待确认") }
+                if let assist = event.assist { playerButton(assist, team: team, prefix: "助攻：") }
+                if let incoming = event.incomingPlayer { playerButton(incoming, team: team, prefix: "换上：") }
                 Text(localization.team(team.name)).foregroundStyle(.secondary)
             }.font(.caption)
-        }.padding(.vertical, 2).accessibilityElement(children: .combine)
+        }.padding(.vertical, 2).accessibilityElement(children: .contain)
+    }
+
+    private func playerButton(_ player: Player, team: Team, prefix: String, suffix: String = "") -> some View {
+        Button {
+            let lineup = detail.lineups.first { $0.teamID == team.id }
+            let squad = (lineup?.starters ?? []) + (lineup?.substitutes ?? [])
+            let member = squad.first { $0.id == player.id }
+            openPlayer(member.map { player.fillingMissing(from: $0) } ?? player, team)
+        } label: {
+            Text(prefix + localization.player(player) + suffix)
+        }.buttonStyle(.borderless)
+        .accessibilityIdentifier("event-player-\(player.id)")
     }
 }
 
