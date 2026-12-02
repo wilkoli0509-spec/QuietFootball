@@ -66,7 +66,9 @@ struct MatchLineupsSection: View {
                 Text(localization.player(player))
                 Spacer()
                 if let position = player.position { Text(localization.position(position)).foregroundStyle(.secondary) }
-            }.font(.subheadline).accessibilityElement(children: .combine)
+            }.font(.subheadline)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
         }.buttonStyle(.plain).accessibilityIdentifier("roster-player-\(player.id)")
     }
 }
