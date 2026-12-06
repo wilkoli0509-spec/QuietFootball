@@ -21,17 +21,22 @@ struct MatchDetailView: View {
         }
         .navigationTitle("比赛详情").navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
-        .task(id: "\(scenePhase)-\(isActive)") {
+        .task(id: "\(id)-\(scenePhase)-\(isActive)") {
             guard isActive, scenePhase == .active else { return }
             await reload()
-            guard dependencies.isDemo else { return }
+            guard !dependencies.isDemo else { return }
             while !Task.isCancelled {
-                let ttl = model.value.map { CachePolicy.matchTTL(status: $0.match.status) } ?? 45
-                do { try await Task.sleep(for: .seconds(ttl)) } catch { return }
+                let match = model.value?.match
+                guard let delay = ScoreRefreshPolicy.detailInterval(status: match?.status, kickoff: match?.kickoff, now: Date()) else { return }
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                guard !Task.isCancelled else { return }
                 await reload()
             }
         }
     }
-    private func reload() async { await model.load { try await dependencies.read { try await $0.matchDetail(id: id) } } }
+    private func reload() async {
+        let provider = dependencies.provider
+        await model.load { try await provider.refreshMatchDetail(id: id) }
+    }
 }
 #Preview("比赛详情") { NavigationStack { MatchDetailView(id: 2010, dependencies: .preview()) } }

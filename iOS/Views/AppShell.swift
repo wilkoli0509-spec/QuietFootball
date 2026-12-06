@@ -53,7 +53,7 @@ struct AppShell: View {
                         .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
                         .accessibilityIdentifier("sidebar-tabs")
                         switch selectedTab {
-                        case 0: MatchesView(dependencies: dependencies, select: { selection = $0 })
+                        case 0: MatchesView(dependencies: dependencies, usesSidebarDates: true, select: { selection = $0 })
                         case 1: FollowingView(dependencies: dependencies, favorites: dependencies.favorites,
                                               select: { selection = $0 })
                         default: NavigationStack { MoreView(dependencies: dependencies, select: { selection = $0 }) }

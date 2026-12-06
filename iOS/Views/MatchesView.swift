@@ -5,11 +5,14 @@ import FootballCore
 struct MatchesView: View {
     let dependencies: AppDependencies
     var isActive = true
+    var usesSidebarDates = false
     var select: ((FootballDestination?) -> Void)? = nil
     @StateObject private var model = ResourceViewModel<[FootballMatch]>()
     @State private var selectedOffset = 0
+    @State private var datePage = 0
     @State private var dayAnchor = Date()
     @State private var isVisible = true
+    @State private var requestedDayStart: Date?
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .headline) private var tabWidth: CGFloat = 76
     @ScaledMetric(relativeTo: .headline) private var stripHeight: CGFloat = 58
@@ -48,40 +51,73 @@ struct MatchesView: View {
         .onDisappear { isVisible = false }
         .task(id: taskKey) {
             guard isActive, isVisible, scenePhase == .active else { return }
-            await reload(clear: true)
-            guard dependencies.isDemo else { return }
+            await reload(refresh: selectedOffset == 0)
+            guard !dependencies.isDemo else { return }
             while !Task.isCancelled {
-                let live = model.value?.contains { $0.status.isLive } ?? false
-                do { try await Task.sleep(for: .seconds(live ? 45 : 300)) } catch { return }
-                await reload()
+                let now = Date()
+                let selectedDay = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor)
+                let delay = ScoreRefreshPolicy.listInterval(day: selectedDay, matches: model.value ?? [], now: now)
+                    ?? (selectedOffset == 0 ? 60 : 0)
+                guard delay > 0 else { return }
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                guard !Task.isCancelled else { return }
+                await reload(showCache: false)
             }
         }
     }
     private var dateTabs: some View {
         GeometryReader { geometry in
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 0) {
-                        ForEach(FootballCalendar.matchDayOffsets, id: \.self) { offset in
-                            dayButton(offset).id(offset)
+            if usesSidebarDates || geometry.size.width <= 360 {
+                compactDateTabs
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(FootballCalendar.matchDayOffsets, id: \.self) { offset in
+                                dayButton(offset).id(offset)
+                            }
                         }
+                        .padding(.horizontal, max(0, (geometry.size.width - tabWidth) / 2))
                     }
-                    .padding(.horizontal, max(0, (geometry.size.width - tabWidth) / 2))
+                    .scrollIndicators(.hidden)
+                    .onAppear { proxy.scrollTo(selectedOffset, anchor: .center) }
+                    .onChange(of: selectedOffset) {
+                        withAnimation { proxy.scrollTo(selectedOffset, anchor: .center) }
+                        select?(nil)
+                    }
+                    .onChange(of: geometry.size.width) { proxy.scrollTo(selectedOffset, anchor: .center) }
                 }
-                .scrollIndicators(.hidden)
-                .onAppear { proxy.scrollTo(selectedOffset, anchor: .center) }
-                .onChange(of: selectedOffset) {
-                    withAnimation { proxy.scrollTo(selectedOffset, anchor: .center) }
-                    select?(nil)
-                }
-                .onChange(of: geometry.size.width) { proxy.scrollTo(selectedOffset, anchor: .center) }
             }
         }
         .frame(height: stripHeight)
         .background(Color(uiColor: .systemBackground))
     }
 
-    private func dayButton(_ offset: Int) -> some View {
+    // A fixed three-date page leaves equal margins without showing clipped weekdays.
+    // Swiping still opens earlier/later days in the original 181-day window.
+    private var compactDateTabs: some View {
+        TabView(selection: $datePage) {
+            ForEach(-30...30, id: \.self) { page in
+                HStack(spacing: 0) {
+                    ForEach((page * 3 - 1)...(page * 3 + 1), id: \.self) { offset in
+                        if FootballCalendar.matchDayOffsets.contains(offset) {
+                            dayButton(offset, expands: true)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity).accessibilityHidden(true)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .tag(page)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .accessibilityIdentifier("compact-date-strip")
+        .onAppear { datePage = Int((Double(selectedOffset + 1) / 3).rounded(.down)) }
+        .onChange(of: selectedOffset) { select?(nil) }
+    }
+
+    private func dayButton(_ offset: Int, expands: Bool = false) -> some View {
         let day = FootballCalendar.day(offset: offset, relativeTo: dayAnchor).start
         let title = FootballCalendar.matchDayTitle(offset: offset, date: day)
         let date = FootballTime.day(day)
@@ -91,8 +127,11 @@ struct MatchesView: View {
                 Text(title).font(.headline.weight(selected ? .bold : .regular))
                 Text(date).font(.caption).monospacedDigit()
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .foregroundStyle(selected ? Color.primary : .secondary)
-            .frame(width: tabWidth, height: stripHeight)
+            .frame(minWidth: expands ? 0 : tabWidth, maxWidth: expands ? .infinity : tabWidth)
+            .frame(height: stripHeight)
             .overlay(alignment: .bottom) {
                 if selected { Capsule().fill(.primary).frame(width: 28, height: 3) }
             }
@@ -132,11 +171,19 @@ struct MatchesView: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private func reload(clear: Bool = false) async {
+    private func reload(refresh: Bool = true, showCache: Bool = true) async {
         dayAnchor = Date()
         let interval = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor)
-        await model.load(clear: clear, cached: { await dependencies.provider.cachedMatches(on: interval) }) {
-            try await dependencies.read { try await $0.matches(in: interval, teamIDs: nil) }
+        let clear = requestedDayStart != interval.start
+        requestedDayStart = interval.start
+        let provider = dependencies.provider
+        let loadCache: (() async -> [FootballMatch]?)?
+        if clear || (showCache && model.value == nil) {
+            loadCache = { await provider.cachedMatches(on: interval) }
+        } else { loadCache = nil }
+        await model.load(clear: clear, cached: loadCache) {
+            if refresh { return try await provider.refreshMatches(in: interval, teamIDs: nil) }
+            return try await provider.matches(in: interval, teamIDs: nil)
         }
     }
 }
