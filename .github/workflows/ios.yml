@@ -1,6 +1,13 @@
 name: Native iPhone validation
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'iOS/**'
+      - 'Sources/**'
+      - 'Tests/**'
+      - 'QuietFootball.xcodeproj/**'
+      - '.github/workflows/ios.yml'
 permissions:
   contents: read
 concurrency:

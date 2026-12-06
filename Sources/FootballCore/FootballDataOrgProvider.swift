@@ -59,11 +59,19 @@ public struct FootballDataOrgProvider: FootballDataProvider {
     }
 
     public func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
+        try await matches(in: interval, teamIDs: teamIDs, refresh: false)
+    }
+
+    public func refreshMatches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
+        try await matches(in: interval, teamIDs: teamIDs, refresh: true)
+    }
+
+    private func matches(in interval: DateInterval, teamIDs: Set<Int>?, refresh: Bool) async throws -> [FootballMatch] {
         guard interval.duration > 0, teamIDs?.isEmpty != true else { return [] }
         var found = [FootballMatch]()
         for query in queries(for: interval) {
             do {
-                let response = try await client.read(FootballDataV4.Matches.self, path: "matches", query: query, ttl: 180)
+                let response = try await client.read(FootballDataV4.Matches.self, path: "matches", query: query, ttl: 180, refresh: refresh)
                 found += matches(response, in: interval, teamIDs: teamIDs)
             } catch {
                 try Task.checkCancellation()
@@ -113,7 +121,15 @@ public struct FootballDataOrgProvider: FootballDataProvider {
     }
 
     public func matchDetail(id: Int) async throws -> MatchDetail {
-        let match = try await client.read(FootballDataV4.Match.self, path: "matches/\(id)", ttl: 180)
+        try await matchDetail(id: id, refresh: false)
+    }
+
+    public func refreshMatchDetail(id: Int) async throws -> MatchDetail {
+        try await matchDetail(id: id, refresh: true)
+    }
+
+    private func matchDetail(id: Int, refresh: Bool) async throws -> MatchDetail {
+        let match = try await client.read(FootballDataV4.Match.self, path: "matches/\(id)", ttl: 180, refresh: refresh)
         guard match.id == id else { throw FootballDataError.matchNotFound(id) }
         return try match.detail(received: clock())
     }
