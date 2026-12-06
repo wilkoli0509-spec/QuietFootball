@@ -1,13 +1,15 @@
 import Foundation
 
 extension LeagueID {
-    var competitionCode: String {
+    var competitionCode: String? {
         switch self {
         case .premierLeague: return "PL"
         case .laLiga: return "PD"
         case .bundesliga: return "BL1"
         case .serieA: return "SA"
         case .ligue1: return "FL1"
+        case .championsLeague: return "CL"
+        case .chineseSuperLeague, .chineseFACup: return nil
         }
     }
 }
@@ -16,7 +18,7 @@ extension LeagueID {
 enum FootballDataV4 {
     struct Competition: Decodable {
         let code: String
-        var league: LeagueID? { LeagueID.allCases.first { $0.competitionCode == code } }
+        var league: LeagueID? { LeagueID.footballDataCompetitions.first { $0.competitionCode == code } }
     }
 
     struct Person: Decodable {

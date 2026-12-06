@@ -19,7 +19,10 @@ public extension FootballDataProvider {
     func cachedMatches(on day: DateInterval) async -> [FootballMatch]? { nil }
 }
 
-public enum FootballDataError: Error, Equatable { case matchNotFound(Int) }
+public enum FootballDataError: Error, Equatable {
+    case matchNotFound(Int)
+    case competitionUnavailable(LeagueID)
+}
 
 public enum FootballCalendar {
     // V0.1 Chinese football match-day definition is always Asia/Shanghai.

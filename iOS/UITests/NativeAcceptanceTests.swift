@@ -52,6 +52,21 @@ final class NativeAcceptanceTests: XCTestCase {
         }
         XCTAssertTrue(label.waitForExistence(timeout: 5), "未找到详情内容：\(title)")
     }
+    func testCompetitionMenuListsExpansionAndShowsUnconfiguredSource() {
+        launch()
+        let filter = app.buttons["match-competition-filter"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        filter.tap()
+        func item(_ label: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        }
+        XCTAssertTrue(item("欧冠").waitForExistence(timeout: 5))
+        XCTAssertTrue(item("中国足协杯").exists)
+        item("中超").tap()
+        XCTAssertTrue(app.staticTexts["数据源未接入"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["match-2010"].exists)
+    }
+
     func testSidebarDatesHaveEqualWidthAndSpacing() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         launch()

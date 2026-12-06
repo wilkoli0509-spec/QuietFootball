@@ -8,6 +8,7 @@ final class AppDependencies: ObservableObject {
     private let configuredProvider: any FootballDataProvider
     private let configuredFavorites: FavoritesStore
     private(set) var provider: any FootballDataProvider
+    var hasChinaFeed: Bool { (provider as? CompetitionFootballProvider)?.hasChinaFeed == true }
     var canRetry: Bool { isDemo && !(configuredProvider is MockFootballDataProvider) }
     let localization: FootballEntityLocalization
     private(set) var favorites: FavoritesStore
@@ -35,8 +36,16 @@ final class AppDependencies: ObservableObject {
         let data = NSDataAsset(name: "FootballDataToken")?.data
         let token = data.flatMap { String(data: $0, encoding: .utf8) }?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !token.isEmpty else { return AppDependencies() }
-        return AppDependencies(provider: FootballDataOrgProvider(token: token),
-                               repository: UserDefaultsFavoritesRepository(footballDataIDs: true))
+        let urlData = NSDataAsset(name: "ChinaFeedURL")?.data
+        let url = urlData.flatMap { String(data: $0, encoding: .utf8) }
+            .flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        let china: ChinaFootballProvider?
+        if let url, url.scheme?.lowercased() == "https", url.host != nil,
+           url.user == nil, url.password == nil, url.query == nil, url.fragment == nil {
+            china = ChinaFootballProvider(baseURL: url)
+        } else { china = nil }
+        let provider = CompetitionFootballProvider(europe: FootballDataOrgProvider(token: token), china: china)
+        return AppDependencies(provider: provider, repository: UserDefaultsFavoritesRepository(footballDataIDs: true))
     }
     // Switch the whole session, including its favorites namespace and navigation.
     // A detail ID from a real fixture must never be looked up in the demo catalogue.

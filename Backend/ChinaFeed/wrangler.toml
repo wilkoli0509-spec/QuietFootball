@@ -1,0 +1,15 @@
+name = "quietfootball-china-feed"
+main = "worker.mjs"
+compatibility_date = "2026-12-06"
+
+[vars]
+API_FOOTBALL_DAILY_BUDGET = "90"
+API_FOOTBALL_MINUTE_BUDGET = "8"
+
+[[durable_objects.bindings]]
+name = "CHINA_CACHE"
+class_name = "ChinaCache"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChinaCache"]

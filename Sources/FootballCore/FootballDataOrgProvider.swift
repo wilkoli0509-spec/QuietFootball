@@ -14,7 +14,7 @@ public struct FootballDataOrgProvider: FootballDataProvider {
     }
 
     // A Beijing day spans two UTC dates. v4 treats dateTo as exclusive.
-    private func queries(for interval: DateInterval) -> [[URLQueryItem]] {
+    private func queries(for interval: DateInterval, competitions: [LeagueID] = LeagueID.footballDataCompetitions) -> [[URLQueryItem]] {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(secondsFromGMT: 0)!
         let formatter = DateFormatter()
@@ -26,7 +26,7 @@ public struct FootballDataOrgProvider: FootballDataProvider {
         var queries = [[URLQueryItem]]()
         while start < end {
             let stop = min(end, utc.date(byAdding: .day, value: 10, to: start)!)
-            let query = [URLQueryItem(name: "competitions", value: LeagueID.allCases.map(\.competitionCode).joined(separator: ",")),
+            let query = [URLQueryItem(name: "competitions", value: competitions.compactMap(\.competitionCode).joined(separator: ",")),
                          URLQueryItem(name: "dateFrom", value: formatter.string(from: start)),
                          URLQueryItem(name: "dateTo", value: formatter.string(from: stop))]
             queries.append(query)
@@ -44,15 +44,17 @@ public struct FootballDataOrgProvider: FootballDataProvider {
     }
 
     public func cachedMatches(on day: DateInterval) async -> [FootballMatch]? {
-        // Also read the three-day cache keys written by build 9 for days they cover.
+        // Build 13 had a one-day cache, build 9 a three-day cache. Both requested only the domestic five.
         let windows = [day] + [0, -1, 1].map { offset in
             DateInterval(start: FootballCalendar.day(offset: offset - 1, relativeTo: day.start).start,
                          end: FootballCalendar.day(offset: offset + 1, relativeTo: day.start).end)
         }
-        for window in windows {
-            guard let query = queries(for: window).first else { continue }
-            if let snapshot = await client.cached(FootballDataV4.Matches.self, path: "matches", query: query) {
-                return matches(snapshot, in: day, teamIDs: nil)
+        for competitions in [LeagueID.footballDataCompetitions, LeagueID.europeanDomesticLeagues] {
+            for window in windows {
+                guard let query = queries(for: window, competitions: competitions).first else { continue }
+                if let snapshot = await client.cached(FootballDataV4.Matches.self, path: "matches", query: query) {
+                    return matches(snapshot, in: day, teamIDs: nil)
+                }
             }
         }
         return nil
@@ -88,21 +90,31 @@ public struct FootballDataOrgProvider: FootballDataProvider {
     }
 
     public func standings(for leagueID: LeagueID) async throws -> [Standing] {
+        guard let code = leagueID.competitionCode else { return [] }
         let result = try await client.read(FootballDataV4.Standings.self,
-            path: "competitions/\(leagueID.competitionCode)/standings", ttl: 4 * 3600)
+            path: "competitions/\(code)/standings", ttl: 4 * 3600)
         guard result.competition.league == leagueID else { throw URLError(.cannotParseResponse) }
-        return result.standings.filter { $0.type == "TOTAL" }.flatMap(\.table)
-            .compactMap { $0.standing(in: leagueID) }.sorted { $0.rank < $1.rank }
+        let tables = result.standings.filter { $0.type == "TOTAL" }
+        // Never flatten several historical Champions League groups into a fake overall ranking.
+        if leagueID == .championsLeague && tables.count != 1 { return [] }
+        return tables.flatMap(\.table).compactMap { $0.standing(in: leagueID) }.sorted { $0.rank < $1.rank }
     }
 
     public func teams() async throws -> [Team] {
         var teams = [Team]()
-        for league in LeagueID.allCases {
+        for league in LeagueID.europeanDomesticLeagues {
+            guard let code = league.competitionCode else { continue }
             let roster = try await client.read(FootballDataV4.Teams.self,
-                path: "competitions/\(league.competitionCode)/teams", ttl: 86_400)
+                path: "competitions/\(code)/teams", ttl: 86_400)
             guard roster.competition.league == league else { throw URLError(.cannotParseResponse) }
             teams += roster.teams.compactMap { $0.team(in: league) }
         }
+        if !Task.isCancelled, let europeanCup = try? await client.read(FootballDataV4.Teams.self,
+            path: "competitions/CL/teams", ttl: 86_400), europeanCup.competition.league == .championsLeague {
+            var seen = Set(teams.map(\.id))
+            teams += europeanCup.teams.compactMap { $0.team(in: .championsLeague) }.filter { seen.insert($0.id).inserted }
+        }
+        try Task.checkCancellation()
         return teams
     }
 

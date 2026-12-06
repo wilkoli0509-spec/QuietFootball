@@ -33,6 +33,9 @@ public struct FootballEntityLocalization: Sendable {
         case .bundesliga: return "德甲"
         case .serieA: return "意甲"
         case .ligue1: return "法甲"
+        case .championsLeague: return "欧冠"
+        case .chineseSuperLeague: return "中超"
+        case .chineseFACup: return "中国足协杯"
         }
     }
     public func status(_ status: MatchStatus, minute: Int?) -> String {

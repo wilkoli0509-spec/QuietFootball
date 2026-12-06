@@ -4,8 +4,9 @@ import XCTest
 final class FootballCoreTests: XCTestCase {
     private let now = ISO8601DateFormatter().date(from: "2026-09-28T22:30:00Z")!
     func testFiveLeaguesAndChineseCoverage() {
-        XCTAssertEqual(LeagueID.allCases.count, 5)
-        XCTAssertEqual(Set(MockFootballDataProvider.leagues.map(\.id)), Set(LeagueID.allCases))
+        XCTAssertEqual(LeagueID.allCases.count, 8)
+        XCTAssertEqual(LeagueID.ligue1.rawValue, 5)
+        XCTAssertEqual(Set(MockFootballDataProvider.leagues.map(\.id)), Set(LeagueID.europeanDomesticLeagues))
         let l10n = FootballEntityLocalization()
         for team in MockFootballDataProvider.sampleTeams {
             XCTAssertNotEqual(l10n.team(team.name), team.name.officialName)
@@ -32,7 +33,7 @@ final class FootballCoreTests: XCTestCase {
         let provider = MockFootballDataProvider(referenceDate: now)
         let today = try await provider.matches(in: FootballCalendar.day(offset: 0, relativeTo: now))
         XCTAssertEqual(today.count, 10)
-        XCTAssertEqual(Set(today.map(\.leagueID)), Set(LeagueID.allCases))
+        XCTAssertEqual(Set(today.map(\.leagueID)), Set(LeagueID.europeanDomesticLeagues))
         XCTAssertEqual(today.filter { $0.status.isLive }.count, 5)
         let first = try XCTUnwrap(today.first)
         let excluded = try await provider.matches(in: DateInterval(start: now, end: first.kickoff))
@@ -53,7 +54,7 @@ final class FootballCoreTests: XCTestCase {
         XCTAssertTrue(empty.isEmpty)
     }
     func testStandingsAreInternallyConsistent() async throws {
-        for league in LeagueID.allCases {
+        for league in LeagueID.europeanDomesticLeagues {
             let rows = try await MockFootballDataProvider().standings(for: league)
             XCTAssertFalse(rows.isEmpty)
             for row in rows {

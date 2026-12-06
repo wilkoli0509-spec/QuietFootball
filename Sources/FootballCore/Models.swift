@@ -2,8 +2,14 @@ import Foundation
 
 // IDs belong to our domain. Future backend adapters map supplier IDs to these IDs.
 public enum LeagueID: Int, CaseIterable, Codable, Sendable, Identifiable {
+    // Keep the original raw IDs stable for serialized fixtures and existing installs.
     case premierLeague = 1, laLiga, bundesliga, serieA, ligue1
+    case championsLeague = 6, chineseSuperLeague, chineseFACup
     public var id: Int { rawValue }
+    public static let europeanDomesticLeagues: [Self] = [.premierLeague, .laLiga, .bundesliga, .serieA, .ligue1]
+    public static let footballDataCompetitions = europeanDomesticLeagues + [.championsLeague]
+    public var isChinaCompetition: Bool { self == .chineseSuperLeague || self == .chineseFACup }
+    public var hasStandings: Bool { self != .chineseFACup }
 }
 public struct FootballEntityName: Codable, Hashable, Sendable {
     public let id: Int
