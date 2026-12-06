@@ -64,7 +64,7 @@ struct FollowingView: View {
         let ids = favorites.teamIDs
         await model.load(clear: clear) {
             guard !ids.isEmpty else { return [] }
-            return try await dependencies.read { try await $0.matches(in: FootballCalendar.followingWindow(relativeTo: Date()), teamIDs: ids) }
+            return try await dependencies.provider.matches(in: FootballCalendar.followingWindow(relativeTo: Date()), teamIDs: ids)
         }
     }
 }
@@ -106,6 +106,6 @@ struct TeamSelectionView: View {
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         .task { await reload() }
     }
-    private func reload() async { await model.load { try await dependencies.read { try await $0.teams() } } }
+    private func reload() async { await model.load { try await dependencies.provider.teams() } }
 }
 #Preview("关注") { NavigationStack { FollowingView(dependencies: .preview(), favorites: AppDependencies.preview().favorites) } }

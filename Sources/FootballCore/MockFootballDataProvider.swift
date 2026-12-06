@@ -3,7 +3,7 @@ import Foundation
 public struct MockFootballDataProvider: FootballDataProvider {
     public let referenceDate: Date
     public init(referenceDate: Date = Date()) { self.referenceDate = referenceDate }
-    public static let leagues: [League] = zip(LeagueID.allCases,
+    public static let leagues: [League] = zip(LeagueID.europeanDomesticLeagues,
         ["Premier League", "La Liga", "Bundesliga", "Serie A", "Ligue 1"]
     ).map { id, official in
         League(id: id, name: FootballEntityName(id: id.rawValue, officialName: official,
@@ -20,7 +20,7 @@ public struct MockFootballDataProvider: FootballDataProvider {
             [("Inter", "国际米兰"), ("AC Milan", "AC米兰"), ("Juventus", "尤文图斯"), ("Napoli", "那不勒斯")],
             [("Paris Saint-Germain", "巴黎圣日耳曼"), ("Marseille", "马赛"), ("Monaco", "摩纳哥"), ("Lyon", "里昂")]
         ]
-        return LeagueID.allCases.enumerated().flatMap { index, league in
+        return LeagueID.europeanDomesticLeagues.enumerated().flatMap { index, league in
             names[index].enumerated().map { offset, names in
                 let id = league.rawValue * 100 + offset + 1
                 return Team(id: id, leagueID: league, name: FootballEntityName(
@@ -38,7 +38,7 @@ public struct MockFootballDataProvider: FootballDataProvider {
     }
     private var allMatches: [FootballMatch] {
         (-1...1).flatMap { offset in
-            LeagueID.allCases.flatMap { league in
+            LeagueID.europeanDomesticLeagues.flatMap { league in
                 let teams = Self.sampleTeams.filter { $0.leagueID == league }
                 return (0..<2).map { pair in
                     let start = FootballCalendar.day(offset: offset, relativeTo: referenceDate).start

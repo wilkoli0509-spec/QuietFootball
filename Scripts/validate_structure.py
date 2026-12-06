@@ -54,7 +54,8 @@ scheme=ET.parse(root/'QuietFootball.xcodeproj/xcshareddata/xcschemes/QuietFootba
 assert len(scheme.findall('.//TestableReference'))==2
 for ref in scheme.findall('.//BuildableReference'): assert ref.attrib['BlueprintIdentifier'] in objects
 all_swift='\n'.join(p.read_text() for p in root.rglob('*.swift'))
-assert all(token not in all_swift for token in ['api-sports.io', 'api-football.com', 'x-apisports-key'])
+production_swift='\n'.join(p.read_text() for p in root.rglob('*.swift') if not {'Tests', 'UITests'}.intersection(p.relative_to(root).parts))
+assert all(token not in production_swift for token in ['api-sports.io', 'api-football.com', 'x-apisports-key'])
 assert '.iOS(.v17)' in (root/'Package.swift').read_text()
 assert all_swift.count('#Preview(')==6
 shell=(root/'iOS/Views/AppShell.swift').read_text()
@@ -62,8 +63,9 @@ assert shell.count('.tabItem')==3
 assert [obj for obj in objects.values() if obj['isa']=='PBXNativeTarget'].__len__()==3
 core=(root/'Sources/FootballCore/Models.swift').read_text()
 assert 'case premierLeague = 1, laLiga, bundesliga, serieA, ligue1' in core
+assert 'case championsLeague = 6, chineseSuperLeague, chineseFACup' in core
 assert 'Asia/Shanghai' in (root/'Sources/FootballCore/FootballDataProvider.swift').read_text()
 tests=sum(len(re.findall(r'func test\w+\(', p.read_text())) for p in root.rglob('*Tests.swift'))
 assert tests>=17, tests
-print(f'PASS: PBX/Scheme references; {len(actual)} iOS sources; local Swift package; 3 Tabs; 5 leagues; no API-Football references in Swift; 6 Preview declarations; {tests} test declarations.')
+print(f'PASS: PBX/Scheme references; {len(actual)} iOS sources; local Swift package; 3 Tabs; 8 competitions; no direct API-Football connection in production Swift; 6 Preview declarations; {tests} test declarations.')
 print('NOT VERIFIED: Swift compilation, XCTest execution, Preview rendering, simulator behavior.')

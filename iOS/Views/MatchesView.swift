@@ -12,33 +12,32 @@ struct MatchesView: View {
     @State private var datePage = 0
     @State private var dayAnchor = Date()
     @State private var isVisible = true
-    @State private var requestedDayStart: Date?
+    @State private var selectedCompetition: LeagueID?
+    @State private var requestedScope: QueryScope?
+    private struct QueryScope: Equatable {
+        let start: Date
+        let competition: LeagueID?
+    }
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .headline) private var tabWidth: CGFloat = 76
     @ScaledMetric(relativeTo: .headline) private var stripHeight: CGFloat = 58
-    private var taskKey: String { "\(isActive)-\(isVisible)-\(selectedOffset)-\(scenePhase)" }
+    private var taskKey: String { "\(isActive)-\(isVisible)-\(selectedOffset)-\(selectedCompetition?.rawValue ?? 0)-\(scenePhase)" }
+    private var selectedSourceMissing: Bool {
+        selectedCompetition?.isChinaCompetition == true && !dependencies.hasChinaFeed
+    }
     var body: some View {
         VStack(spacing: 0) {
             dateTabs
             Divider()
             ScrollView {
                 LazyVStack(spacing: 12) {
+                    competitionMenu
                     if dependencies.isDemo { MockNotice() }
-                    if let message = model.errorMessage {
-                        ErrorRow(message: message) { Task { await reload() } }
-                    }
-                    if let matches = model.value, !matches.isEmpty {
-                        ForEach(LeagueID.allCases) { league in
-                            let group = matches.filter { $0.leagueID == league }
-                            if !group.isEmpty { leagueCard(league, matches: group) }
-                        }
+                    if selectedSourceMissing {
+                        ContentUnavailableView("数据源未接入", systemImage: "antenna.radiowaves.left.and.right.slash",
+                                               description: Text("中超和中国足协杯需要配置独立的数据源。"))
                     } else {
-                        if model.value == nil && (model.isLoading || model.errorMessage == nil) {
-                            ProgressView("加载比赛").font(.caption).padding()
-                        } else {
-                            ContentUnavailableView("暂无比赛", systemImage: "sportscourt",
-                                                   description: Text("所选日期暂无五大联赛比赛"))
-                        }
+                        fixtureCards
                     }
                 }.frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 14)
             }
@@ -49,8 +48,9 @@ struct MatchesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
+        .onChange(of: selectedCompetition) { select?(nil) }
         .task(id: taskKey) {
-            guard isActive, isVisible, scenePhase == .active else { return }
+            guard isActive, isVisible, scenePhase == .active, !selectedSourceMissing else { return }
             await reload(refresh: selectedOffset == 0)
             guard !dependencies.isDemo else { return }
             while !Task.isCancelled {
@@ -65,6 +65,48 @@ struct MatchesView: View {
             }
         }
     }
+
+    private var competitionMenu: some View {
+        HStack {
+            Menu {
+                Picker("选择赛事", selection: $selectedCompetition) {
+                    Text("全部赛事").tag(nil as LeagueID?)
+                    ForEach(LeagueID.allCases) { league in
+                        Text(dependencies.localization.league(league)).tag(Optional(league))
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label(selectedCompetition.map { dependencies.localization.league($0) } ?? "全部赛事",
+                      systemImage: "line.3.horizontal.decrease.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.vertical, 7)
+                    .padding(.horizontal, 10)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+            }
+            .accessibilityIdentifier("match-competition-filter")
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private var fixtureCards: some View {
+        if let message = model.errorMessage {
+            ErrorRow(message: message) { Task { await reload() } }
+        }
+        if let matches = model.value?.filter({ selectedCompetition == nil || $0.leagueID == selectedCompetition }),
+           !matches.isEmpty {
+            ForEach(LeagueID.allCases) { league in
+                let group = matches.filter { $0.leagueID == league }
+                if !group.isEmpty { leagueCard(league, matches: group) }
+            }
+        } else if model.value == nil && (model.isLoading || model.errorMessage == nil) {
+            ProgressView("加载比赛").font(.caption).padding()
+        } else if model.errorMessage == nil {
+            ContentUnavailableView("暂无比赛", systemImage: "sportscourt",
+                                   description: Text("所选日期暂无该范围的比赛"))
+        }
+    }
+
     private var dateTabs: some View {
         GeometryReader { geometry in
             if usesSidebarDates || geometry.size.width <= 360 {
@@ -146,17 +188,15 @@ struct MatchesView: View {
     private func leagueCard(_ league: LeagueID, matches: [FootballMatch]) -> some View {
         let name = dependencies.localization.league(league)
         return VStack(spacing: 0) {
-            FootballLink(destination: .standings(league), select: select) {
-                HStack(spacing: 4) {
-                    Text(name).font(.headline.bold()).foregroundStyle(.primary)
-                    Spacer()
-                    Text("积分榜").font(.caption).foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            if league.hasStandings {
+                FootballLink(destination: .standings(league), select: select) {
+                    leagueHeading(name, hasStandings: true)
                 }
-                .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(name)积分榜")
+            } else {
+                leagueHeading(name, hasStandings: false)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(name)积分榜")
             Divider()
             ForEach(matches) { match in
                 if match.id != matches.first?.id { Divider().padding(.horizontal, 12) }
@@ -171,19 +211,42 @@ struct MatchesView: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
     }
 
+    private func leagueHeading(_ name: String, hasStandings: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(name).font(.headline.bold()).foregroundStyle(.primary)
+            Spacer()
+            if hasStandings {
+                Text("积分榜").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
+    }
+
     private func reload(refresh: Bool = true, showCache: Bool = true) async {
+        guard !selectedSourceMissing else { return }
         dayAnchor = Date()
         let interval = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor)
-        let clear = requestedDayStart != interval.start
-        requestedDayStart = interval.start
+        let competition = selectedCompetition
+        let scope = QueryScope(start: interval.start, competition: competition)
+        let clear = requestedScope != scope
+        requestedScope = scope
         let provider = dependencies.provider
         let loadCache: (() async -> [FootballMatch]?)?
         if clear || (showCache && model.value == nil) {
-            loadCache = { await provider.cachedMatches(on: interval) }
+            loadCache = {
+                let cached = await provider.cachedMatches(on: interval)
+                return cached?.filter { competition == nil || $0.leagueID == competition }
+            }
         } else { loadCache = nil }
         await model.load(clear: clear, cached: loadCache) {
-            if refresh { return try await provider.refreshMatches(in: interval, teamIDs: nil) }
-            return try await provider.matches(in: interval, teamIDs: nil)
+            if let combined = provider as? CompetitionFootballProvider {
+                return try await combined.query(in: interval, competition: competition, fresh: refresh)
+            }
+            let matches: [FootballMatch]
+            if refresh { matches = try await provider.refreshMatches(in: interval, teamIDs: nil) }
+            else { matches = try await provider.matches(in: interval, teamIDs: nil) }
+            return matches.filter { competition == nil || $0.leagueID == competition }
         }
     }
 }

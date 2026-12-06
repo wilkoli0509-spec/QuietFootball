@@ -55,7 +55,7 @@ final class FootballDataOrgTests: XCTestCase {
         let url = try XCTUnwrap(calls.compactMap(\.url).first { $0.query?.contains("dateFrom=2026-11-28") == true })
         XCTAssertEqual(url.path, "/v4/matches")
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
-        XCTAssertEqual(query, [URLQueryItem(name: "competitions", value: "PL,PD,BL1,SA,FL1"),
+        XCTAssertEqual(query, [URLQueryItem(name: "competitions", value: "PL,PD,BL1,SA,FL1,CL"),
                                URLQueryItem(name: "dateFrom", value: "2026-11-28"), URLQueryItem(name: "dateTo", value: "2026-11-30")])
     }
 

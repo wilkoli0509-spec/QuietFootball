@@ -42,22 +42,31 @@ jobs:
             echo 'App Store Connect requires Xcode 26 and iOS 26 SDK or later.' >&2
             exit 2
           fi
-      - name: Bundle optional football-data.org token
+      - name: Bundle optional football-data.org token and public relay URL
         env:
           FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          CHINA_FEED_BASE_URL: ${{ vars.CHINA_FEED_BASE_URL }}
         run: |
           python3 - <<'PYTHON'
           import json, os
           from pathlib import Path
-          token = os.environ.get('FOOTBALL_DATA_TOKEN', '').strip()
-          if token:
-              asset = Path('iOS/Assets.xcassets/FootballDataToken.dataset')
+          from urllib.parse import urlsplit
+          def bundle(name, value):
+              if not value:
+                  return
+              asset = Path(f'iOS/Assets.xcassets/{name}.dataset')
               asset.mkdir()
-              (asset / 'token').write_text(token)
+              (asset / 'value').write_text(value)
               (asset / 'Contents.json').write_text(json.dumps({
                   'info': {'version': 1, 'author': 'xcode'},
-                  'data': [{'idiom': 'universal', 'filename': 'token'}]
+                  'data': [{'idiom': 'universal', 'filename': 'value'}]
               }))
+          bundle('FootballDataToken', os.environ.get('FOOTBALL_DATA_TOKEN', '').strip())
+          relay = os.environ.get('CHINA_FEED_BASE_URL', '').strip()
+          parsed = urlsplit(relay)
+          if relay and (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment):
+              raise SystemExit('CHINA_FEED_BASE_URL must be a public HTTPS origin or base path with no credentials, query or fragment.')
+          bundle('ChinaFeedURL', relay)
           PYTHON
       - name: Archive, sign and upload to App Store Connect
         env:

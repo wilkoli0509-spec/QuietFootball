@@ -40,6 +40,6 @@ struct StandingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await reload() }
     }
-    private func reload() async { await model.load { try await dependencies.read { try await $0.standings(for: leagueID) } } }
+    private func reload() async { await model.load { try await dependencies.provider.standings(for: leagueID) } }
 }
 #Preview("积分榜") { NavigationStack { StandingsView(leagueID: .premierLeague, dependencies: .preview()) } }
