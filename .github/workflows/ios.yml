@@ -7,6 +7,7 @@ on:
       - 'Sources/**'
       - 'Tests/**'
       - 'QuietFootball.xcodeproj/**'
+      - 'Scripts/verify_macos.sh'
       - '.github/workflows/ios.yml'
 permissions:
   contents: read
@@ -19,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - model: iPhone Duo
+          - model: iPhone
             artifact: QuietFootball-Native-Review
           - model: iPad
             artifact: QuietFootball-iPad-Review
