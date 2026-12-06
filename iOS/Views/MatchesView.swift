@@ -75,6 +75,7 @@ struct MatchesView: View {
                         Text(dependencies.localization.league(league)).tag(Optional(league))
                     }
                 }
+                .pickerStyle(.inline)
             } label: {
                 Label(selectedCompetition.map { dependencies.localization.league($0) } ?? "全部赛事",
                       systemImage: "line.3.horizontal.decrease.circle")
