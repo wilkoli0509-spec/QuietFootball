@@ -51,3 +51,12 @@ jobs:
           path: TestResults/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Preserve small screenshot bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}-Screenshots
+          path: TestResults/Screenshots/
+          if-no-files-found: ignore
+          retention-days: 14

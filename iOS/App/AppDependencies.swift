@@ -86,16 +86,19 @@ private final class PreviewFavoritesRepository: FavoritesRepository {
 }
 
 #if DEBUG
-private struct SlowScoreFixtureProvider: FootballDataProvider {
+private actor SlowScoreFixtureProvider: FootballDataProvider {
     private let sample = MockFootballDataProvider()
+    private var firstListRequest = true
 
     func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
-        try await Task.sleep(for: .seconds(5))
+        let delay = firstListRequest ? 35 : 14
+        firstListRequest = false
+        try await Task.sleep(for: .seconds(delay))
         return try await sample.matches(in: interval, teamIDs: teamIDs)
     }
 
     func matchDetail(id: Int) async throws -> MatchDetail {
-        try await Task.sleep(for: .seconds(5))
+        try await Task.sleep(for: .seconds(14))
         return try await sample.matchDetail(id: id)
     }
 
