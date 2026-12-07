@@ -12,6 +12,7 @@ struct FollowingView: View {
     @State private var showTeams = false
     @State private var isVisible = true
     @State private var lastQuery: FollowingQuery?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     private var taskKey: String { "\(isActive)-\(isVisible)-\(favorites.teamIDs.sorted())-\(scenePhase)-\(showTeams)" }
     private var matchesCacheKey: String { dependencies.hasChinaFeed ? "matches-china" : "matches-europe" }
@@ -23,6 +24,8 @@ struct FollowingView: View {
             Self.belongs(match, to: favorites.teamIDs, in: window)
         }
         let visible = candidates?.filter { !ScoreRefreshPolicy.needsResultRefresh($0, now: now) } ?? []
+        let waiting = !favorites.teamIDs.isEmpty && visible.isEmpty && model.errorMessage == nil &&
+            (model.isLoading || model.value == nil || lastQuery != FollowingQuery(ids: favorites.teamIDs, window: window))
         VStack(spacing: 0) {
             if dependencies.isDemo { MockNotice() }
             ScrollView {
@@ -36,8 +39,11 @@ struct FollowingView: View {
                         } description: { Text("收藏保存在本机，随时查看球队近期比赛") }
                         actions: { Button("选择球队") { showTeams = true } }
                     } else if !visible.isEmpty {
-                        Text("近 7 天及未来 7 天").font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack {
+                            Text("近 7 天及未来 7 天").font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 4)
+                            if model.isLoading { ScoreUpdateBadge(title: "更新中") }
+                        }
                         LazyVStack(spacing: 0) {
                             ForEach(visible) { match in
                                 if match.id != visible.first?.id { Divider().padding(.horizontal, 12) }
@@ -48,16 +54,16 @@ struct FollowingView: View {
                             }
                         }.padding(.horizontal, 10)
                         .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                    } else if waiting {
+                        ScoreLoadingCard(title: "正在加载关注赛程", showsLeague: false)
                     } else if candidates?.isEmpty == false {
                         ContentUnavailableView("赛果待更新", systemImage: "clock",
                                                description: Text("数据源尚未更新这些比赛的赛果"))
-                    } else if model.isLoading || (model.value == nil && model.errorMessage == nil) {
-                        ProgressView("加载关注赛程").padding(.vertical, 18)
                     } else if model.value != nil, model.errorMessage == nil {
                         ContentUnavailableView("近期暂无比赛", systemImage: "sportscourt",
                                                description: Text("已收藏球队在这段时间没有比赛"))
                     }
-                }.padding()
+                }.padding().animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
             }.background(Color(uiColor: .systemGroupedBackground)).refreshable { await reload(refresh: true) }
         }
         .navigationTitle("关注").navigationBarTitleDisplayMode(.inline)

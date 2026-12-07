@@ -13,17 +13,27 @@ struct MatchesView: View {
     @State private var dayAnchor = Date()
     @State private var isVisible = true
     @State private var selectedCompetition: LeagueID?
+    @State private var liveOnly = false
     @State private var requestedScope: QueryScope?
     private struct QueryScope: Equatable {
         let start: Date
         let competition: LeagueID?
     }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .headline) private var tabWidth: CGFloat = 76
     @ScaledMetric(relativeTo: .headline) private var stripHeight: CGFloat = 58
     private var taskKey: String { "\(isActive)-\(isVisible)-\(selectedOffset)-\(selectedCompetition?.rawValue ?? 0)-\(scenePhase)" }
     private var selectedSourceMissing: Bool {
         selectedCompetition?.isChinaCompetition == true && !dependencies.hasChinaFeed
+    }
+    private var visibleScope: QueryScope {
+        QueryScope(start: FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start,
+                   competition: selectedCompetition)
+    }
+    private var isRefreshingSnapshot: Bool {
+        !selectedSourceMissing && requestedScope == visibleScope &&
+        model.value != nil && model.isLoading
     }
     var body: some View {
         VStack(spacing: 0) {
@@ -85,14 +95,33 @@ struct MatchesView: View {
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
             }
             .accessibilityIdentifier("match-competition-filter")
-            Spacer(minLength: 0)
-        }
+            Spacer(minLength: 2)
+            if isRefreshingSnapshot {
+                ScoreUpdateBadge(title: "更新中")
+            }
+            if !selectedSourceMissing {
+                Button {
+                    liveOnly.toggle()
+                    // Don't leave the detail for a filtered-out row open beside the list.
+                    select?(nil)
+                } label: {
+                    Label("进行中", systemImage: liveOnly ? "dot.radiowaves.left.and.right" : "circle.dotted")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 8).frame(minHeight: 44)
+                        .foregroundStyle(liveOnly ? Color(uiColor: .systemGreen) : .primary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("只看进行中的比赛")
+                .accessibilityAddTraits(liveOnly ? .isSelected : [])
+                .accessibilityIdentifier("match-live-filter")
+            }
+        }.frame(minHeight: 44)
     }
 
     @ViewBuilder private var fixtureCards: some View {
-        let scope = QueryScope(start: FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start,
-                               competition: selectedCompetition)
-        let isCurrentScope = requestedScope == scope
+        let isCurrentScope = requestedScope == visibleScope
         let entries = isCurrentScope ? model.value : nil
         let errorMessage = isCurrentScope ? model.errorMessage : nil
         if let errorMessage {
@@ -107,22 +136,27 @@ struct MatchesView: View {
             (selectedCompetition == nil || $0.leagueID == selectedCompetition) &&
             ScoreRefreshPolicy.needsResultRefresh($0, now: now)
         } ?? false)
-        if !matches.isEmpty {
-            ForEach(LeagueID.allCases) { league in
-                let group = matches.filter { $0.leagueID == league }
-                if !group.isEmpty { leagueCard(league, matches: group) }
+        let displayed = liveOnly ? matches.filter { $0.status.isLive } : matches
+        let waiting = errorMessage == nil && (entries == nil || (matches.isEmpty && hasUnconfirmed && model.isLoading))
+        Group {
+            if waiting {
+                ScoreLoadingCard(title: hasUnconfirmed ? "正在更新比分" : "正在加载比赛")
+            } else if !displayed.isEmpty {
+                ForEach(LeagueID.allCases) { league in
+                    let group = displayed.filter { $0.leagueID == league }
+                    if !group.isEmpty { leagueCard(league, matches: group).transition(.opacity) }
+                }
+            } else if errorMessage == nil && (!hasUnconfirmed || liveOnly && !matches.isEmpty) {
+                ContentUnavailableView(liveOnly ? "暂无进行中的比赛" : "暂无比赛",
+                                       systemImage: liveOnly ? "dot.radiowaves.left.and.right" : "sportscourt",
+                                       description: Text(liveOnly ? "关闭「进行中」可查看全部赛程" : "所选日期暂无该范围的比赛"))
+                    .transition(.opacity)
             }
-        } else if !hasUnconfirmed && errorMessage == nil && (entries == nil || model.isLoading) {
-            ProgressView("加载比赛").font(.caption).padding()
-        } else if errorMessage == nil && !hasUnconfirmed {
-            ContentUnavailableView("暂无比赛", systemImage: "sportscourt",
-                                   description: Text("所选日期暂无该范围的比赛"))
         }
-        if hasUnconfirmed && errorMessage == nil {
-            if model.isLoading {
-                ProgressView("正在更新比分").font(.caption).padding()
-            } else {
-                ErrorRow(message: "部分赛果暂未核实，已隐藏旧比分") { Task { await reload() } }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
+        if hasUnconfirmed && errorMessage == nil && !model.isLoading {
+            ErrorRow(message: matches.isEmpty ? "赛果暂未核实，已隐藏旧比分" : "部分赛果暂未核实，已隐藏旧比分") {
+                Task { await reload() }
             }
         }
     }

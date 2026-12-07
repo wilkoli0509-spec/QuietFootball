@@ -8,8 +8,11 @@ struct MatchDetailView: View {
     var isActive = true
     var summary: FootballMatch? = nil
     @StateObject private var model = ResourceViewModel<MatchDetail>()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
+        let detail = model.value.flatMap { resultIsSafe($0.match) ? $0 : nil }
+        let waiting = detail == nil && model.errorMessage == nil && (model.isLoading || model.value == nil)
         PlayerProfileHost(localization: dependencies.localization, provider: dependencies.isDemo ? nil : dependencies.provider,
                           isDemo: dependencies.isDemo) { openPlayer in
             List {
@@ -19,16 +22,23 @@ struct MatchDetailView: View {
                                       showResult: resultIsSafe(match))
                 }
                 if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
-                if let detail = model.value, resultIsSafe(detail.match) {
+                if let detail {
                     MatchDetailSections(detail: detail, localization: dependencies.localization,
                                         showsHeader: false, openPlayer: openPlayer)
                 } else if model.errorMessage == nil {
-                    if model.isLoading || model.value == nil {
-                        ProgressView("加载比赛详情").frame(maxWidth: .infinity).padding()
+                    if waiting {
+                        ScoreLoadingCard(title: "正在加载比赛详情", showsLeague: false, rows: 2)
+                            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                     } else {
                         ErrorRow(message: "比赛详情暂未核实") { Task { await reload() } }
                     }
                 }
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
+        }
+        .toolbar {
+            if detail != nil && model.isLoading {
+                ToolbarItem(placement: .primaryAction) { ScoreUpdateBadge(title: "更新中") }
             }
         }
         .navigationTitle("比赛详情").navigationBarTitleDisplayMode(.inline)
