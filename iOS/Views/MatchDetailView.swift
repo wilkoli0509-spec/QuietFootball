@@ -22,8 +22,12 @@ struct MatchDetailView: View {
                 if let detail = model.value, resultIsSafe(detail.match) {
                     MatchDetailSections(detail: detail, localization: dependencies.localization,
                                         showsHeader: false, openPlayer: openPlayer)
-                } else if model.value == nil && model.errorMessage == nil {
-                    ProgressView("加载比赛详情").frame(maxWidth: .infinity).padding()
+                } else if model.errorMessage == nil {
+                    if model.isLoading || model.value == nil {
+                        ProgressView("加载比赛详情").frame(maxWidth: .infinity).padding()
+                    } else {
+                        ErrorRow(message: "比赛详情暂未核实") { Task { await reload() } }
+                    }
                 }
             }
         }
@@ -35,6 +39,7 @@ struct MatchDetailView: View {
             guard !dependencies.isDemo else { return }
             while !Task.isCancelled {
                 let match = displayedMatch
+                if let match, !resultIsSafe(match) { return }
                 guard let delay = ScoreRefreshPolicy.detailInterval(status: match?.status, kickoff: match?.kickoff, now: Date()) else { return }
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
                 guard !Task.isCancelled else { return }
@@ -49,6 +54,8 @@ struct MatchDetailView: View {
         let seedSafe = resultIsSafe(seed)
         let loadedSafe = resultIsSafe(loaded)
         if seedSafe != loadedSafe { return seedSafe ? seed : loaded }
+        if seed.status == .finished && loaded.status != .finished { return seed }
+        if loaded.status == .finished && seed.status != .finished { return loaded }
         return seed.updatedAt > loaded.updatedAt ? seed : loaded
     }
 
