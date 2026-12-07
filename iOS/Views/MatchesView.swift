@@ -51,7 +51,7 @@ struct MatchesView: View {
         .onChange(of: selectedCompetition) { select?(nil) }
         .task(id: taskKey) {
             guard isActive, isVisible, scenePhase == .active, !selectedSourceMissing else { return }
-            await reload(refresh: selectedOffset == 0)
+            await reload(refresh: selectedOffset <= 0)
             guard !dependencies.isDemo else { return }
             while !Task.isCancelled {
                 let now = Date()
@@ -90,20 +90,40 @@ struct MatchesView: View {
     }
 
     @ViewBuilder private var fixtureCards: some View {
-        if let message = model.errorMessage {
-            ErrorRow(message: message) { Task { await reload() } }
+        let scope = QueryScope(start: FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start,
+                               competition: selectedCompetition)
+        let isCurrentScope = requestedScope == scope
+        let entries = isCurrentScope ? model.value : nil
+        let errorMessage = isCurrentScope ? model.errorMessage : nil
+        if let errorMessage {
+            ErrorRow(message: errorMessage) { Task { await reload() } }
         }
-        if let matches = model.value?.filter({ selectedCompetition == nil || $0.leagueID == selectedCompetition }),
-           !matches.isEmpty {
+        let now = Date()
+        let matches = entries?.filter {
+            (selectedCompetition == nil || $0.leagueID == selectedCompetition) &&
+            (dependencies.isDemo || !ScoreRefreshPolicy.needsResultRefresh($0, now: now))
+        } ?? []
+        let hasUnconfirmed = !dependencies.isDemo && (entries?.contains {
+            (selectedCompetition == nil || $0.leagueID == selectedCompetition) &&
+            ScoreRefreshPolicy.needsResultRefresh($0, now: now)
+        } ?? false)
+        if !matches.isEmpty {
             ForEach(LeagueID.allCases) { league in
                 let group = matches.filter { $0.leagueID == league }
                 if !group.isEmpty { leagueCard(league, matches: group) }
             }
-        } else if model.value == nil && (model.isLoading || model.errorMessage == nil) {
+        } else if !hasUnconfirmed && errorMessage == nil && (entries == nil || model.isLoading) {
             ProgressView("加载比赛").font(.caption).padding()
-        } else if model.errorMessage == nil {
+        } else if errorMessage == nil && !hasUnconfirmed {
             ContentUnavailableView("暂无比赛", systemImage: "sportscourt",
                                    description: Text("所选日期暂无该范围的比赛"))
+        }
+        if hasUnconfirmed && errorMessage == nil {
+            if model.isLoading {
+                ProgressView("正在更新比分").font(.caption).padding()
+            } else {
+                ErrorRow(message: "部分赛果暂未核实，已隐藏旧比分") { Task { await reload() } }
+            }
         }
     }
 
@@ -200,7 +220,7 @@ struct MatchesView: View {
             Divider()
             ForEach(matches) { match in
                 if match.id != matches.first?.id { Divider().padding(.horizontal, 12) }
-                FootballLink(destination: .match(match.id), select: select) {
+                FootballLink(destination: .matchSummary(match), select: select) {
                     MatchRow(match: match, localization: dependencies.localization)
                         .padding(.horizontal, 10)
                 }

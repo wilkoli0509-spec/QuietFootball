@@ -131,3 +131,12 @@ public struct ConfirmedTransfer: Identifiable, Codable, Sendable {
     public let toTeam: Team
     public let confirmedAt: Date
 }
+
+// Non-final snapshots can survive a failed request; never present them as live
+// indefinitely or guess a final score. Keep a buffer for extra time and feed delay.
+public extension ScoreRefreshPolicy {
+    static func needsResultRefresh(_ match: FootballMatch, now: Date) -> Bool {
+        guard now.timeIntervalSince(match.kickoff) >= 4 * 3_600 else { return false }
+        return match.status.isLive || match.status == .scheduled || match.status == .unknown
+    }
+}

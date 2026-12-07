@@ -61,9 +61,20 @@ public struct ChinaFootballProvider: FootballDataProvider {
         return try await standings(for: .chineseSuperLeague).map(\.team).filter { seen.insert($0.id).inserted }
     }
 
+    public func cachedMatchDetail(id: Int) async -> MatchDetail? {
+        guard Self.ownsMatchID(id),
+              let result = await relay.cached(ChinaFixture.self, path: "detail",
+                                              query: ["id": String(id - Self.offset)]) else { return nil }
+        return try? detail(result, id: id)
+    }
+
     public func matchDetail(id: Int) async throws -> MatchDetail {
         guard Self.ownsMatchID(id) else { throw FootballDataError.matchNotFound(id) }
         let result = try await relay.read(ChinaFixture.self, path: "detail", query: ["id": String(id - Self.offset)])
+        return try detail(result, id: id)
+    }
+
+    private func detail(_ result: ChinaRelayResult<ChinaFixture>, id: Int) throws -> MatchDetail {
         guard let fixture = result.response.first(where: { Self.namespaced($0.fixture.id) == id }),
               let match = fixture.domain(updatedAt: result.fetchedAt) else { throw FootballDataError.matchNotFound(id) }
         return MatchDetail(match: match, events: (fixture.events ?? []).enumerated().compactMap { $0.element.domain(index: $0.offset) },

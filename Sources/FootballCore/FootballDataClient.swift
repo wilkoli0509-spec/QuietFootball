@@ -26,7 +26,6 @@ actor FootballDataClient {
     private var window: Window
     private var memory: [URL: Snapshot] = [:]
     private var pending: [URL: Task<Snapshot, Error>] = [:]
-    private var tail: Task<Snapshot, Error>?
 
     init(token: String, directory: URL, transport: @escaping Transport = FootballDataClient.fetch) {
         self.token = token
@@ -60,12 +59,30 @@ actor FootballDataClient {
     }
 
     private func snapshot(for url: URL) -> Snapshot? {
-        memory[url] ?? (try? JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: file(for: url))))
+        if let snapshot = memory[url] { return snapshot }
+        guard let data = try? Data(contentsOf: file(for: url)),
+              let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return nil }
+        remember(snapshot, for: url)
+        return snapshot
+    }
+
+    private func remember(_ snapshot: Snapshot, for url: URL) {
+        if memory.count >= 128 && memory[url] == nil,
+           let oldest = memory.min(by: { $0.value.received < $1.value.received })?.key {
+            memory.removeValue(forKey: oldest)
+        }
+        memory[url] = snapshot
     }
 
     func cached<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem]) -> T? {
-        guard let url = try? url(for: path, query: query), let snapshot = snapshot(for: url) else { return nil }
-        return try? Self.decode(type, snapshot.body)
+        cachedWithReceipt(type, path: path, query: query)?.value
+    }
+
+    func cachedWithReceipt<T: Decodable & Sendable>(_ type: T.Type, path: String,
+                                                      query: [URLQueryItem] = []) -> (value: T, received: Date)? {
+        guard let url = try? url(for: path, query: query), let snapshot = snapshot(for: url),
+              let value = try? Self.decode(type, snapshot.body) else { return nil }
+        return (value, snapshot.received)
     }
 
     func read<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem] = [],
@@ -82,10 +99,10 @@ actor FootballDataClient {
             if let existing = pending[url] {
                 task = existing
             } else {
-                let previous = tail
+                // Independent requests can overlap after the shared rate gate.
+                // Same-URL reads still join the one in-flight request.
                 task = Task {
                     defer { pending[url] = nil }
-                    _ = await previous?.result
                     try await reserve()
                     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
                     request.setValue(token, forHTTPHeaderField: "X-Auth-Token")
@@ -98,13 +115,11 @@ actor FootballDataClient {
                     guard http.statusCode == 200 else { throw Failure.http(http.statusCode) }
                     _ = try Self.decode(type, bytes)
                     let result = Snapshot(received: Date(), body: bytes)
-                    if memory.count >= 128 { memory.removeAll(keepingCapacity: true) }
-                    memory[url] = result
+                    remember(result, for: url)
                     try? JSONEncoder().encode(result).write(to: file, options: .atomic)
                     return result
                 }
                 pending[url] = task
-                tail = task
             }
             let snapshot = try await task.value
             try Task.checkCancellation()
@@ -123,14 +138,18 @@ actor FootballDataClient {
     }
 
     private func reserve() async throws {
-        if let until = window.blockedUntil, until > Date() { throw Failure.throttled }
-        var wait = window.delay(at: Date())
-        while wait > 0 {
+        while true {
+            try Task.checkCancellation()
+            let now = Date()
+            if let until = window.blockedUntil, until > now { throw Failure.throttled }
+            let wait = window.delay(at: now)
+            if wait <= 0 {
+                window.starts.append(now)
+                try saveWindow()
+                return
+            }
             try await Task.sleep(for: .seconds(wait))
-            wait = window.delay(at: Date())
         }
-        window.starts.append(Date())
-        try saveWindow()
     }
 
     private func saveWindow() throws {

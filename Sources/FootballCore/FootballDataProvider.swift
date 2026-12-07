@@ -5,6 +5,7 @@ public protocol FootballDataProvider: Sendable {
     func refreshMatches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch]
     func refreshMatchDetail(id: Int) async throws -> MatchDetail
     func cachedMatches(on day: DateInterval) async -> [FootballMatch]?
+    func cachedMatchDetail(id: Int) async -> MatchDetail?
     func standings(for leagueID: LeagueID) async throws -> [Standing]
     func matchDetail(id: Int) async throws -> MatchDetail
     func teams() async throws -> [Team]
@@ -17,6 +18,7 @@ public extension FootballDataProvider {
     }
     func refreshMatchDetail(id: Int) async throws -> MatchDetail { try await matchDetail(id: id) }
     func cachedMatches(on day: DateInterval) async -> [FootballMatch]? { nil }
+    func cachedMatchDetail(id: Int) async -> MatchDetail? { nil }
 }
 
 public enum FootballDataError: Error, Equatable {
@@ -56,7 +58,7 @@ public enum ScoreRefreshPolicy {
     // The free feed can report kickoffs and full time late. Keep checking today even
     // if the last snapshot had no live matches. Also follow late games across midnight.
     public static func listInterval(day: DateInterval, matches: [FootballMatch], now: Date) -> TimeInterval? {
-        if matches.contains(where: { $0.status.isLive }) { return 45 }
+        if matches.contains(where: { $0.status.isLive && !needsResultRefresh($0, now: now) }) { return 45 }
         let today = FootballCalendar.day(offset: 0, relativeTo: now)
         if day.start == today.start { return 60 }
         if day.end == today.start && matches.contains(where: {

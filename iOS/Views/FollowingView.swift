@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import FootballCore
 
@@ -10,37 +11,54 @@ struct FollowingView: View {
     @StateObject private var model = ResourceViewModel<[FootballMatch]>()
     @State private var showTeams = false
     @State private var isVisible = true
+    @State private var lastQuery: FollowingQuery?
     @Environment(\.scenePhase) private var scenePhase
     private var taskKey: String { "\(isActive)-\(isVisible)-\(favorites.teamIDs.sorted())-\(scenePhase)-\(showTeams)" }
+    private var matchesCacheKey: String { dependencies.hasChinaFeed ? "matches-china" : "matches-europe" }
+
     var body: some View {
+        let now = Date()
+        let window = FootballCalendar.followingWindow(relativeTo: now)
+        let candidates = model.value?.filter { match in
+            Self.belongs(match, to: favorites.teamIDs, in: window)
+        }
+        let visible = candidates?.filter { !ScoreRefreshPolicy.needsResultRefresh($0, now: now) } ?? []
         VStack(spacing: 0) {
             if dependencies.isDemo { MockNotice() }
             ScrollView {
                 VStack(spacing: 12) {
-                    if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
+                    if !favorites.teamIDs.isEmpty, let message = model.errorMessage {
+                        ErrorRow(message: message) { Task { await reload(refresh: true) } }
+                    }
                     if favorites.teamIDs.isEmpty {
                         ContentUnavailableView {
                             Label("关注你的球队", systemImage: "star")
                         } description: { Text("收藏保存在本机，随时查看球队近期比赛") }
                         actions: { Button("选择球队") { showTeams = true } }
-                    } else if let matches = model.value, !matches.isEmpty {
+                    } else if !visible.isEmpty {
                         Text("近 7 天及未来 7 天").font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, alignment: .leading)
                         LazyVStack(spacing: 0) {
-                            ForEach(matches) { match in
-                                if match.id != matches.first?.id { Divider().padding(.horizontal, 12) }
-                                FootballLink(destination: .match(match.id), select: select) {
+                            ForEach(visible) { match in
+                                if match.id != visible.first?.id { Divider().padding(.horizontal, 12) }
+                                FootballLink(destination: .matchSummary(match), select: select) {
                                     MatchRow(match: match, localization: dependencies.localization, showDate: true)
                                         .foregroundStyle(.primary)
                                 }.buttonStyle(.plain)
                             }
                         }.padding(.horizontal, 10)
                         .background(.background, in: RoundedRectangle(cornerRadius: 14))
-                    } else {
-                        LoadingOrEmpty(loading: model.isLoading, title: "近期暂无比赛", message: "已收藏球队在这段时间没有比赛")
+                    } else if candidates?.isEmpty == false {
+                        ContentUnavailableView("赛果待更新", systemImage: "clock",
+                                               description: Text("数据源尚未更新这些比赛的赛果"))
+                    } else if model.isLoading || (model.value == nil && model.errorMessage == nil) {
+                        ProgressView("加载关注赛程").padding(.vertical, 18)
+                    } else if model.value != nil, model.errorMessage == nil {
+                        ContentUnavailableView("近期暂无比赛", systemImage: "sportscourt",
+                                               description: Text("已收藏球队在这段时间没有比赛"))
                     }
                 }.padding()
-            }.background(Color(uiColor: .systemGroupedBackground)).refreshable { await reload() }
+            }.background(Color(uiColor: .systemGroupedBackground)).refreshable { await reload(refresh: true) }
         }
         .navigationTitle("关注").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("管理球队") { showTeams = true } }
@@ -51,20 +69,68 @@ struct FollowingView: View {
         .onDisappear { isVisible = false }
         .task(id: taskKey) {
             guard isActive, isVisible, scenePhase == .active, !showTeams else { return }
-            await reload(clear: true)
-            guard dependencies.isDemo else { return }
+            await reload()
+            guard !dependencies.isDemo else { return }
             while !Task.isCancelled && !favorites.teamIDs.isEmpty {
-                let live = model.value?.contains { $0.status.isLive } ?? false
-                do { try await Task.sleep(for: .seconds(live ? 45 : 300)) } catch { return }
+                let now = Date()
+                let live = model.value?.contains { $0.status.isLive &&
+                    !ScoreRefreshPolicy.needsResultRefresh($0, now: now) } ?? false
+                do { try await Task.sleep(for: .seconds(live ? 60 : 300)) } catch { return }
                 await reload()
             }
         }
     }
-    private func reload(clear: Bool = false) async {
+
+    private static func belongs(_ match: FootballMatch, to ids: Set<Int>, in window: DateInterval) -> Bool {
+        match.kickoff >= window.start && match.kickoff < window.end &&
+        (ids.contains(match.home.id) || ids.contains(match.away.id))
+    }
+
+    private func reload(refresh: Bool = false) async {
+        guard !Task.isCancelled else { return }
         let ids = favorites.teamIDs
-        await model.load(clear: clear) {
-            guard !ids.isEmpty else { return [] }
-            return try await dependencies.provider.matches(in: FootballCalendar.followingWindow(relativeTo: Date()), teamIDs: ids)
+        guard !ids.isEmpty else {
+            if lastQuery != nil {
+                lastQuery = nil
+                await model.load(clear: true) { [] }
+            }
+            return
+        }
+        let window = FootballCalendar.followingWindow(relativeTo: Date())
+        let query = FollowingQuery(ids: ids, window: window)
+        // Keep visible rows through foreground transitions. They are filtered by
+        // the current IDs/date in body even before this task can resume.
+        let canKeepRows = model.value?.contains(where: { Self.belongs($0, to: ids, in: window) }) ?? false
+        let clear = lastQuery != query && !canKeepRows
+        lastQuery = query
+        let demo = dependencies.isDemo
+        let cacheKey = matchesCacheKey
+        let provider = dependencies.provider
+        let readSnapshot: (() async -> [FootballMatch]?)?
+        if !demo && (clear || model.value == nil) {
+            readSnapshot = {
+                guard let snapshot = await FollowingDiskCache.shared.read(FollowingMatches.self, key: cacheKey,
+                                                                          maxAge: 24 * 3600) else { return nil }
+                let rows = snapshot.matches.filter { Self.belongs($0, to: ids, in: window) }
+                if rows.isEmpty && !ids.isSubset(of: snapshot.ids) { return nil }
+                return rows
+            }
+        } else { readSnapshot = nil }
+        await model.load(clear: clear, cached: readSnapshot) {
+            let rows: [FootballMatch]
+            if refresh { rows = try await provider.refreshMatches(in: window, teamIDs: ids) }
+            else { rows = try await provider.matches(in: window, teamIDs: ids) }
+            try Task.checkCancellation()
+            if !demo {
+                let savedAt = Date()
+                let keep = rows.filter { !ScoreRefreshPolicy.needsResultRefresh($0, now: savedAt) }
+                // Unresolved-only responses are not confirmed empty snapshots.
+                if !keep.isEmpty || rows.isEmpty {
+                    let snapshot = FollowingMatches(ids: ids, matches: keep)
+                    Task { await FollowingDiskCache.shared.write(snapshot, key: cacheKey, at: savedAt) }
+                }
+            }
+            return rows
         }
     }
 }
@@ -99,13 +165,75 @@ struct TeamSelectionView: View {
                         }
                     }
                 }
-            } else if model.isLoading { ProgressView("加载球队") }
+            } else if model.isLoading || model.errorMessage == nil { ProgressView("加载球队") }
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索中文或英文队名")
         .navigationTitle("管理球队").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         .task { await reload() }
     }
-    private func reload() async { await model.load { try await dependencies.provider.teams() } }
+    private func reload() async {
+        let demo = dependencies.isDemo
+        let provider = dependencies.provider
+        let cacheKey = dependencies.hasChinaFeed ? "teams-china" : "teams-europe"
+        let cached: (() async -> [Team]?)?
+        if demo || model.value != nil { cached = nil }
+        else {
+            cached = { await FollowingDiskCache.shared.read([Team].self, key: cacheKey, maxAge: 3 * 86_400) }
+        }
+        await model.load(cached: cached) {
+            let teams = try await provider.teams()
+            try Task.checkCancellation()
+            if !demo && !teams.isEmpty {
+                let savedAt = Date()
+                Task { await FollowingDiskCache.shared.write(teams, key: cacheKey, at: savedAt) }
+            }
+            return teams
+        }
+    }
 }
+private struct FollowingQuery: Equatable {
+    let ids: Set<Int>
+    let window: DateInterval
+}
+
+private struct FollowingMatches: Codable, Sendable {
+    let ids: Set<Int>
+    let matches: [FootballMatch]
+}
+
+private actor FollowingDiskCache {
+    static let shared = FollowingDiskCache()
+
+    private struct Snapshot<Value: Codable & Sendable>: Codable, Sendable {
+        let savedAt: Date
+        let value: Value
+    }
+
+    private let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+        .first?.appendingPathComponent("quietfootball-following-v1", isDirectory: true)
+    private var memory: [String: Data] = [:]
+    private var writeTimes: [String: Date] = [:]
+
+    func read<Value: Codable & Sendable>(_ type: Value.Type, key: String, maxAge: TimeInterval) -> Value? {
+        let file = root?.appendingPathComponent(key)
+        guard let data = memory[key] ?? file.flatMap({ try? Data(contentsOf: $0) }),
+              let snapshot = try? JSONDecoder().decode(Snapshot<Value>.self, from: data),
+              Date().timeIntervalSince(snapshot.savedAt) <= maxAge else { return nil }
+        memory[key] = data
+        writeTimes[key] = snapshot.savedAt
+        return snapshot.value
+    }
+
+    func write<Value: Codable & Sendable>(_ value: Value, key: String, at date: Date) {
+        guard writeTimes[key].map({ $0 <= date }) ?? true,
+              let data = try? JSONEncoder().encode(Snapshot(savedAt: date, value: value)) else { return }
+        memory[key] = data
+        writeTimes[key] = date
+        guard let root else { return }
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? data.write(to: root.appendingPathComponent(key), options: .atomic)
+    }
+}
+
 #Preview("关注") { NavigationStack { FollowingView(dependencies: .preview(), favorites: AppDependencies.preview().favorites) } }
