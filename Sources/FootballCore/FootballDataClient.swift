@@ -59,7 +59,19 @@ actor FootballDataClient {
     }
 
     private func snapshot(for url: URL) -> Snapshot? {
-        memory[url] ?? (try? JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: file(for: url))))
+        if let snapshot = memory[url] { return snapshot }
+        guard let data = try? Data(contentsOf: file(for: url)),
+              let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return nil }
+        remember(snapshot, for: url)
+        return snapshot
+    }
+
+    private func remember(_ snapshot: Snapshot, for url: URL) {
+        if memory.count >= 128 && memory[url] == nil,
+           let oldest = memory.min(by: { $0.value.received < $1.value.received })?.key {
+            memory.removeValue(forKey: oldest)
+        }
+        memory[url] = snapshot
     }
 
     func cached<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem]) -> T? {
@@ -103,8 +115,7 @@ actor FootballDataClient {
                     guard http.statusCode == 200 else { throw Failure.http(http.statusCode) }
                     _ = try Self.decode(type, bytes)
                     let result = Snapshot(received: Date(), body: bytes)
-                    if memory.count >= 128 { memory.removeAll(keepingCapacity: true) }
-                    memory[url] = result
+                    remember(result, for: url)
                     try? JSONEncoder().encode(result).write(to: file, options: .atomic)
                     return result
                 }
