@@ -15,7 +15,7 @@ struct MatchesView: View {
     @State private var selectedCompetition: LeagueID?
     @State private var liveOnly = false
     @State private var requestedScope: QueryScope?
-    private struct QueryScope: Equatable {
+    private struct QueryScope: Hashable {
         let start: Date
         let competition: LeagueID?
     }
@@ -47,7 +47,7 @@ struct MatchesView: View {
                         ContentUnavailableView("数据源未接入", systemImage: "antenna.radiowaves.left.and.right.slash",
                                                description: Text("中超和中国足协杯需要配置独立的数据源。"))
                     } else {
-                        fixtureCards
+                        fixtureCards.id(visibleScope)
                     }
                 }.frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 14)
             }
