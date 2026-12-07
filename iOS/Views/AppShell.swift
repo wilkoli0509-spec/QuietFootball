@@ -4,6 +4,7 @@ import FootballCore
 enum FootballDestination: Hashable {
     case virtualMatch
     case match(Int)
+    case matchSummary(FootballMatch)
     case standings(LeagueID)
 
     @MainActor @ViewBuilder
@@ -11,6 +12,8 @@ enum FootballDestination: Hashable {
         switch self {
         case .virtualMatch: VirtualMatchView(localization: dependencies.localization)
         case let .match(id): MatchDetailView(id: id, dependencies: dependencies, isActive: isActive)
+        case let .matchSummary(match):
+            MatchDetailView(id: match.id, dependencies: dependencies, isActive: isActive, summary: match)
         case let .standings(league): StandingsView(leagueID: league, dependencies: dependencies)
         }
     }

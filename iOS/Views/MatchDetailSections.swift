@@ -25,24 +25,12 @@ struct MatchDetailSections: View {
     let detail: MatchDetail
     let localization: FootballEntityLocalization
     var panel: Binding<DetailPanel>? = nil
+    var showsHeader = true
     let openPlayer: (Player, Team) -> Void
 
     var body: some View {
-        Section {
-            VStack(spacing: 8) {
-                if let venue = detail.venue {
-                    Text("\(localization.league(detail.match.leagueID)) · \(venue)")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                }
-                MatchRow(match: detail.match, localization: localization)
-                    .accessibilityIdentifier("detail-score-\(detail.match.id)")
-                if let half = detail.match.halfTimeScore {
-                    Text("半场 \(half.home) : \(half.away)").font(.caption)
-                }
-                if panel == nil {
-                    Text(FootballTime.date(detail.match.kickoff)).font(.caption).foregroundStyle(.secondary)
-                }
-            }.frame(maxWidth: .infinity).padding(.vertical, 8)
+        if showsHeader {
+            MatchDetailHeader(match: detail.match, venue: detail.venue, localization: localization, showsDate: panel == nil)
         }
         if let panel {
             Picker("详情栏目", selection: panel) {
@@ -145,5 +133,54 @@ private struct StatisticRow: View {
                     .frame(width: geometry.size.width * CGFloat(min(max(0, value), scale)) / CGFloat(scale))
             }
         }.frame(height: 5)
+    }
+}
+
+@MainActor
+struct MatchDetailHeader: View {
+    let match: FootballMatch
+    let venue: String?
+    let localization: FootballEntityLocalization
+    var showResult = true
+    var showsDate = true
+
+    var body: some View {
+        Section {
+            VStack(spacing: 8) {
+                if let venue {
+                    Text("\(localization.league(match.leagueID)) · \(venue)")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                }
+                if showResult {
+                    MatchRow(match: match, localization: localization)
+                        .accessibilityIdentifier("detail-score-\(match.id)")
+                    if let half = match.halfTimeScore {
+                        Text("半场 \(half.home) : \(half.away)").font(.caption)
+                    }
+                } else {
+                    HStack(spacing: 5) {
+                        teamLabel(match.home, home: true)
+                        TeamCrest(team: match.home)
+                        Text("赛果待更新").font(.caption2).foregroundStyle(.secondary)
+                        TeamCrest(team: match.away)
+                        teamLabel(match.away, home: false)
+                    }
+                    .frame(minHeight: 54)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("detail-result-pending-\(match.id)")
+                }
+                if showsDate {
+                    Text(FootballTime.date(match.kickoff)).font(.caption).foregroundStyle(.secondary)
+                }
+            }.frame(maxWidth: .infinity).padding(.vertical, 8)
+        }
+    }
+
+    private func teamLabel(_ team: Team, home: Bool) -> some View {
+        Text(localization.team(team.name))
+            .font(.subheadline)
+            .multilineTextAlignment(home ? .trailing : .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: home ? .trailing : .leading)
     }
 }

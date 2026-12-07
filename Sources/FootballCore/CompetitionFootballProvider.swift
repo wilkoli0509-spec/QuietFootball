@@ -109,6 +109,11 @@ public struct CompetitionFootballProvider: FootballDataProvider {
         }
     }
 
+    public func cachedMatchDetail(id: Int) async -> MatchDetail? {
+        if ChinaFootballProvider.ownsMatchID(id) { return await china?.cachedMatchDetail(id: id) }
+        return await europe.cachedMatchDetail(id: id)
+    }
+
     public func matchDetail(id: Int) async throws -> MatchDetail {
         if !ChinaFootballProvider.ownsMatchID(id) { return try await europe.matchDetail(id: id) }
         guard let china else { throw FootballDataError.matchNotFound(id) }

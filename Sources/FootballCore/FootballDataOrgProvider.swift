@@ -132,6 +132,12 @@ public struct FootballDataOrgProvider: FootballDataProvider {
         return result
     }
 
+    public func cachedMatchDetail(id: Int) async -> MatchDetail? {
+        guard let snapshot = await client.cachedWithReceipt(FootballDataV4.Match.self, path: "matches/\(id)"),
+              snapshot.value.id == id else { return nil }
+        return try? snapshot.value.detail(received: snapshot.received)
+    }
+
     public func matchDetail(id: Int) async throws -> MatchDetail {
         try await matchDetail(id: id, refresh: false)
     }
