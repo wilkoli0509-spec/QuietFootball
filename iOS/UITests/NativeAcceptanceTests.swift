@@ -4,12 +4,13 @@ import XCTest
 @MainActor
 final class NativeAcceptanceTests: XCTestCase {
     private var app: XCUIApplication!
-    private func launch(dark: Bool = false, reset: Bool = true) {
+    private func launch(dark: Bool = false, reset: Bool = true, slowScores: Bool = false) {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["--ui-testing", dark ? "--ui-dark" : "--ui-light",
                                "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         if reset { app.launchArguments.append("--reset-ui-favorites") }
+        if slowScores { app.launchArguments.append("--ui-score-delay") }
         app.launch()
         XCTAssertTrue(app.buttons["今天"].waitForExistence(timeout: 15))
     }
@@ -52,6 +53,59 @@ final class NativeAcceptanceTests: XCTestCase {
         }
         XCTAssertTrue(label.waitForExistence(timeout: 5), "未找到详情内容：\(title)")
     }
+    func testA01SlowScoresShowLoadingKeepRowsAndSeedMatchDetail() {
+        launch(slowScores: true)
+        let skeleton = app.descendants(matching: .any).matching(identifier: "score-loading-card").firstMatch
+        let liveMatch = app.buttons["match-2010"]
+        XCTAssertTrue(skeleton.waitForExistence(timeout: 4))
+        XCTAssertFalse(liveMatch.exists)
+        capture("score-01-first-load")
+        XCTAssertTrue(liveMatch.waitForExistence(timeout: 45))
+        XCTAssertFalse(skeleton.exists)
+        capture("score-02-loaded")
+
+        // Returning from the background keeps the existing rows while refreshing.
+        XCUIDevice.shared.press(.home)
+        let backgrounded = NSPredicate { _, _ in self.app.state != .runningForeground }
+        wait(for: [XCTNSPredicateExpectation(predicate: backgrounded, object: app)], timeout: 6)
+        app.activate()
+        let refresh = app.descendants(matching: .any).matching(identifier: "score-refresh-in-place").firstMatch
+        XCTAssertTrue(refresh.waitForExistence(timeout: 4))
+        XCTAssertTrue(liveMatch.exists)
+        XCTAssertFalse(skeleton.exists)
+        capture("score-03-foreground-refresh")
+        XCTAssertTrue(refresh.waitForNonExistence(timeout: 22))
+
+        // Date navigation never carries today's scoreboard into yesterday.
+        app.buttons["昨天"].tap()
+        XCTAssertTrue(skeleton.waitForExistence(timeout: 4))
+        XCTAssertFalse(liveMatch.exists)
+        let past = app.buttons["match-1010"]
+        XCTAssertTrue(past.waitForExistence(timeout: 22))
+        past.tap()
+        let header = app.descendants(matching: .any).matching(identifier: "detail-score-1010").firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 4))
+        XCTAssertTrue(skeleton.exists)
+        capture("score-04-detail-seed")
+        XCTAssertTrue(skeleton.waitForNonExistence(timeout: 22))
+        revealText("比赛事件")
+    }
+
+    func testLiveFilterHidesScheduledAndShowsExplicitEmptyState() {
+        launch()
+        let live = app.buttons["match-2010"]
+        let upcoming = app.buttons["match-2011"]
+        XCTAssertTrue(live.waitForExistence(timeout: 10) && upcoming.exists)
+        let filter = app.buttons["match-live-filter"]
+        filter.tap()
+        XCTAssertTrue(filter.isSelected && live.exists)
+        XCTAssertFalse(upcoming.exists)
+        app.buttons["昨天"].tap()
+        XCTAssertTrue(app.staticTexts["暂无进行中的比赛"].waitForExistence(timeout: 10))
+        filter.tap()
+        XCTAssertTrue(app.buttons["match-1010"].waitForExistence(timeout: 10))
+    }
+
     func testCompetitionMenuListsExpansionAndShowsUnconfiguredSource() {
         launch()
         let filter = app.buttons["match-competition-filter"]

@@ -27,6 +27,7 @@ struct MatchRow: View {
     let match: FootballMatch
     let localization: FootballEntityLocalization
     var showDate = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var centerWidth = 64
     var body: some View {
         HStack(spacing: 5) {
@@ -38,6 +39,8 @@ struct MatchRow: View {
                 }
                 Text(resultText)
                     .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: resultText)
                 Text(localization.status(match.status, minute: match.minute))
                     .font(.caption2)
                     .foregroundStyle(match.status.isLive ? Color(uiColor: .systemGreen) : .secondary)
@@ -83,5 +86,74 @@ struct LoadingOrEmpty: View {
     var body: some View {
         if loading { ProgressView("加载中").frame(maxWidth: .infinity).padding() }
         else { ContentUnavailableView(title, systemImage: "sportscourt", description: Text(message)) }
+    }
+}
+
+
+// In-place feedback must not replace a readable result or change scroll position.
+@MainActor
+struct ScoreUpdateBadge: View {
+    let title: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if reduceMotion {
+                Image(systemName: "arrow.clockwise").accessibilityHidden(true)
+            } else {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            }
+            Text(title).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .font(.caption2.weight(.medium))
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("score-refresh-in-place")
+    }
+}
+
+// Layout-shaped placeholders are decorative, never sample scores or tappable rows.
+@MainActor
+struct ScoreLoadingCard: View {
+    let title: String
+    var showsLeague = true
+    var rows = 3
+    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 54
+    @ScaledMetric(relativeTo: .subheadline) private var dot: CGFloat = 19
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScoreUpdateBadge(title: title)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 14)
+            if showsLeague {
+                bar(88).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 9).accessibilityHidden(true)
+            }
+            ForEach(0..<rows, id: \.self) { _ in
+                Divider().padding(.horizontal, 12)
+                HStack(spacing: 8) {
+                    bar(nil)
+                    Circle().fill(fill).frame(width: dot, height: dot)
+                    bar(39).frame(width: 57)
+                    Circle().fill(fill).frame(width: dot, height: dot)
+                    bar(nil)
+                }
+                .padding(.horizontal, 18)
+                .frame(minHeight: rowHeight)
+                .accessibilityHidden(true)
+            }
+        }
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("score-loading-card")
+        .transition(.opacity)
+    }
+
+    private var fill: Color { Color(uiColor: .tertiarySystemFill) }
+
+    private func bar(_ width: CGFloat?) -> some View {
+        Capsule().fill(fill).frame(width: width, height: 8)
     }
 }

@@ -30,7 +30,16 @@ final class AppDependencies: ObservableObject {
             if ProcessInfo.processInfo.arguments.contains("--reset-ui-favorites") {
                 defaults.removePersistentDomain(forName: suite)
             }
-            return AppDependencies(repository: UserDefaultsFavoritesRepository(defaults: defaults))
+            let provider: any FootballDataProvider
+            if ProcessInfo.processInfo.arguments.contains("--ui-score-delay") {
+                provider = SlowScoreFixtureProvider()
+            } else {
+                provider = MockFootballDataProvider()
+            }
+            let dependencies = AppDependencies(provider: provider, repository: UserDefaultsFavoritesRepository(defaults: defaults))
+            // Slow test fixtures remain visibly marked demo and never poll the network.
+            dependencies.isDemo = true
+            return dependencies
         }
         #endif
         let data = NSDataAsset(name: "FootballDataToken")?.data
@@ -75,3 +84,30 @@ private final class PreviewFavoritesRepository: FavoritesRepository {
     func load() -> Set<Int> { ids }
     func save(_ ids: Set<Int>) { self.ids = ids }
 }
+
+#if DEBUG
+private actor SlowScoreFixtureProvider: FootballDataProvider {
+    private let sample = MockFootballDataProvider()
+    private var firstListRequest = true
+
+    func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
+        let delay = firstListRequest ? 35 : 14
+        firstListRequest = false
+        try await Task.sleep(for: .seconds(delay))
+        return try await sample.matches(in: interval, teamIDs: teamIDs)
+    }
+
+    func matchDetail(id: Int) async throws -> MatchDetail {
+        try await Task.sleep(for: .seconds(14))
+        return try await sample.matchDetail(id: id)
+    }
+
+    func standings(for leagueID: LeagueID) async throws -> [Standing] {
+        try await sample.standings(for: leagueID)
+    }
+
+    func teams() async throws -> [Team] {
+        try await sample.teams()
+    }
+}
+#endif
