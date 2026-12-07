@@ -90,12 +90,14 @@ struct MatchesView: View {
     }
 
     @ViewBuilder private var fixtureCards: some View {
-        if let message = model.errorMessage {
-            ErrorRow(message: message) { Task { await reload() } }
-        }
         let scope = QueryScope(start: FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start,
                                competition: selectedCompetition)
-        let entries = requestedScope == scope ? model.value : nil
+        let isCurrentScope = requestedScope == scope
+        let entries = isCurrentScope ? model.value : nil
+        let errorMessage = isCurrentScope ? model.errorMessage : nil
+        if let errorMessage {
+            ErrorRow(message: errorMessage) { Task { await reload() } }
+        }
         let now = Date()
         let matches = entries?.filter {
             (selectedCompetition == nil || $0.leagueID == selectedCompetition) &&
@@ -110,13 +112,13 @@ struct MatchesView: View {
                 let group = matches.filter { $0.leagueID == league }
                 if !group.isEmpty { leagueCard(league, matches: group) }
             }
-        } else if entries == nil && (model.isLoading || model.errorMessage == nil) {
+        } else if !hasUnconfirmed && errorMessage == nil && (entries == nil || model.isLoading) {
             ProgressView("加载比赛").font(.caption).padding()
-        } else if model.errorMessage == nil && !hasUnconfirmed {
+        } else if errorMessage == nil && !hasUnconfirmed {
             ContentUnavailableView("暂无比赛", systemImage: "sportscourt",
                                    description: Text("所选日期暂无该范围的比赛"))
         }
-        if hasUnconfirmed && model.errorMessage == nil {
+        if hasUnconfirmed && errorMessage == nil {
             if model.isLoading {
                 ProgressView("正在更新比分").font(.caption).padding()
             } else {
