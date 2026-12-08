@@ -1,4 +1,4 @@
-name: TestFlight build 15 owner-only release
+name: TestFlight build 15 owner-only availability
 on:
   workflow_dispatch:
     inputs:
@@ -35,7 +35,7 @@ jobs:
             const url=new URL('/v1/'+path,'https://api.appstoreconnect.apple.com');
             url.search=new URLSearchParams(query).toString();
             const r=await fetch(url,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(15000)});
-            console.log(JSON.stringify({step:label,http:r.status}));
+            const error=r.ok?null:await r.json().catch(()=>null); console.log(JSON.stringify({step:label,http:r.status,appleError:error?.errors?.map(x=>x.code).filter(x=>typeof x==='string'&&/^[A-Z_.]+$/.test(x))}));
             return !r.ok?null:r.status===204?true:await r.json();
           }
           const buildQuery={'filter[app]':'6840196924','filter[version]':'15','include':'preReleaseVersion','fields[preReleaseVersions]':'version,platform','fields[builds]':'version,processingState,usesNonExemptEncryption,preReleaseVersion'};
@@ -71,18 +71,18 @@ jobs:
             console.log(JSON.stringify({soleMember:true,ownerIdentityMatches:identity,previousPersonalBuildInSameGroup:legacyGroup}));
             if(!identity&&!legacyGroup) return console.log('STOP: insufficient evidence this is the owner group.');
             if(!d) return console.log('STOP: unable to verify beta state.');
-            if(a.usesNonExemptEncryption===null&&d.data.attributes.internalBuildState==='MISSING_EXPORT_COMPLIANCE'){
-              const p=await req('submit authorized exempt-encryption setting','builds/'+id,{},'PATCH',{data:{type:'builds',id,attributes:{usesNonExemptEncryption:false}}});
-              if(p?.data?.attributes?.usesNonExemptEncryption!==false) return console.log('STOP: Apple has not confirmed the exemption.');
-            } else if(a.usesNonExemptEncryption!==false) return console.log('STOP: existing encryption setting differs.');
-            let scope=await audience(tester.id);
-            if(!scope) return console.log('STOP: updated audience could not be verified.');
-            if(!scope.assigned){
-              if(!await req('add build only to the verified owner group','betaGroups/'+gid+'/relationships/builds',{},'POST',{data:[{type:'builds',id}]})) return console.log('STOP: Apple did not accept the owner-only group assignment.');
+            if(a.usesNonExemptEncryption!==false) return console.log('STOP: no accepted encryption setting to verify.');
+            let scope=before;
+            const automaticOwner=internal[0].attributes.hasAccessToAllBuilds===true;
+            const automaticOther=g.data.some(x=>x.id!==gid&&x.attributes.hasAccessToAllBuilds===true);
+            console.log(JSON.stringify({automaticOwnerGroup:automaticOwner,automaticOtherGroup:automaticOther,ownerGroupShowsBuild:scope.assigned,beta:d.data.attributes}));
+            if(automaticOther) return console.log('STOP: automatic access in another group requires user review.');
+            if(!scope.assigned&&!automaticOwner&&d.data.attributes.internalBuildState==='READY_FOR_BETA_TESTING'){
+              await req('assign only the verified existing owner group','builds/'+id+'/relationships/betaGroups',{},'POST',{data:[{type:'betaGroups',id:gid}]});
               scope=await audience(tester.id);
             }
             const info=select(await req('verify applied encryption setting','builds',buildQuery))?.[0];
-            const verified=scope?.assigned===true;
+            const verified=scope!==null&&(scope.assigned===true||automaticOwner);
             const final=await detail(id);
             console.log(JSON.stringify({verifiedOwnerOnly:verified,exemptionConfirmed:info?.attributes?.usesNonExemptEncryption===false,beta:final?.data?.attributes}));
           }
