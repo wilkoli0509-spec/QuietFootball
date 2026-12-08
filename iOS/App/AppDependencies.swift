@@ -100,12 +100,27 @@ private final class PreviewFavoritesRepository: FavoritesRepository {
 
 #if DEBUG
 // A launch-time timer can expire before XCTest obtains its first accessibility
-// snapshot. Hold the initial response until the test has observed loading.
+// snapshot. Hold transient initial scores and detail until the test observes them.
 @MainActor
 final class UIScoreFixtureGate: ObservableObject {
     @Published private(set) var isReleased = false
+    @Published private(set) var detailPending = false
+    private var detailReleased = false
 
     func release() { isReleased = true }
+
+    func releaseDetail() {
+        detailReleased = true
+        detailPending = false
+    }
+
+    func waitForDetail() async throws {
+        if !detailReleased { detailPending = true }
+        while !detailReleased {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try Task.checkCancellation()
+    }
 
     func wait() async throws {
         while !isReleased {
@@ -135,7 +150,7 @@ private actor SlowScoreFixtureProvider: FootballDataProvider {
     }
 
     func matchDetail(id: Int) async throws -> MatchDetail {
-        try await Task.sleep(for: .seconds(14))
+        try await initialGate.waitForDetail()
         return try await sample.matchDetail(id: id)
     }
 

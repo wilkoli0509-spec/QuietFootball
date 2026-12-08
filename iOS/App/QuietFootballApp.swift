@@ -38,6 +38,11 @@ private struct UIScoreFixtureControl: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("ui-release-initial-score-fixture")
                 .padding()
+        } else if gate.detailPending {
+            Button("继续详情测试") { gate.releaseDetail() }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("ui-release-detail-score-fixture")
+                .padding()
         }
     }
 }
