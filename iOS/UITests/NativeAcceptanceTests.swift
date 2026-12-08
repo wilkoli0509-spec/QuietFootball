@@ -91,6 +91,41 @@ final class NativeAcceptanceTests: XCTestCase {
         revealText("比赛事件")
     }
 
+    func testFollowingTeamFromMatchMovesItsGamesToTopWithoutDuplicates() {
+        launch()
+        let match = app.buttons["match-2010"]
+        XCTAssertTrue(match.waitForExistence(timeout: 10))
+        match.tap()
+        let follow = app.buttons["detail-follow-team-101"]
+        XCTAssertTrue(follow.waitForExistence(timeout: 10))
+        XCTAssertEqual(follow.value as? String, "未关注")
+        follow.tap()
+        XCTAssertEqual(follow.value as? String, "已关注")
+        returnToMatches()
+        let heading = app.descendants(matching: .any).matching(identifier: "followed-matches-heading").firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "match-2010").count, 1)
+        XCTAssertLessThan(heading.frame.midY, match.frame.midY)
+        capture("follow-01-matches-prioritized")
+
+        // The shortcut shares the existing on-device favorites store.
+        selectTab("关注")
+        XCTAssertTrue(app.staticTexts["近 7 天及未来 7 天"].waitForExistence(timeout: 10))
+        selectTab("比赛")
+        // On iPhone the tab keeps its navigation stack; on iPad selection is reset.
+        if !follow.exists {
+            XCTAssertTrue(match.waitForExistence(timeout: 10))
+            match.tap()
+        }
+        XCTAssertTrue(follow.waitForExistence(timeout: 10))
+        XCTAssertEqual(follow.value as? String, "已关注")
+        capture("follow-02-detail-shortcuts")
+        follow.tap()
+        XCTAssertEqual(follow.value as? String, "未关注")
+        returnToMatches()
+        XCTAssertFalse(heading.exists)
+    }
+
     func testLiveFilterHidesScheduledAndShowsExplicitEmptyState() {
         launch()
         let live = app.buttons["match-2010"]
