@@ -1,4 +1,4 @@
-name: TestFlight build 15 read-only status
+name: TestFlight build 15 personal testing status
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Read build status from Apple without modifying distribution
+      - name: Check audience before clearing missing encryption metadata
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -27,10 +27,10 @@ jobs:
           const now = Math.floor(Date.now()/1000);
           const base = b64({alg:'ES256',kid:KEY_ID,typ:'JWT'})+'.'+b64({iss:ISSUER_ID,iat:now,exp:now+120,aud:'appstoreconnect-v1'});
           const token = base+'.'+sign('sha256',Buffer.from(base),{key:API_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url');
-          async function get(path, query={}) {
+          async function get(path, query={}, body) {
             const u = new URL('/v1/'+path,'https://api.appstoreconnect.apple.com');
             u.search = new URLSearchParams(query).toString();
-            const r = await fetch(u,{headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(15000)});
+            const r = await fetch(u,{method:body?'PATCH':'GET',body:body?JSON.stringify(body):undefined,headers:{authorization:'Bearer '+token,'content-type':'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});
             if (!r.ok) {
               console.log(JSON.stringify({endpoint:path.split('/').at(-1),http:r.status}));
               return null;
@@ -38,9 +38,9 @@ jobs:
             return await r.json();
           }
           async function main() {
-            const q = await get('builds',{'filter[app]':'6840196924','filter[version]':'15','include':'preReleaseVersion','fields[preReleaseVersions]':'version,platform','fields[builds]':'version,uploadedDate,processingState,usesNonExemptEncryption,buildAudienceType,preReleaseVersion'});
+            const q = await get('builds',{'filter[app]':'6840196924','filter[version]':'15','include':'preReleaseVersion,betaGroups,individualTesters','fields[betaGroups]':'name,isInternalGroup,hasAccessToAllBuilds','fields[betaTesters]':'invitationType','fields[preReleaseVersions]':'version,platform','fields[builds]':'version,uploadedDate,processingState,usesNonExemptEncryption,buildAudienceType,preReleaseVersion,betaGroups,individualTesters'});
             if (!q) { process.exitCode = 1; return; }
-            console.log(JSON.stringify({buildCount:q.data.length,versions:q.included?.map(x=>x.attributes)}));
+            console.log(JSON.stringify({buildCount:q.data.length,versions:q.included?.filter(x=>x.type==='preReleaseVersions').map(x=>x.attributes)}));
             const builds = q.data.filter(x=>x.attributes.version==='15' && q.included?.some(y=>y.id===x.relationships.preReleaseVersion.data.id && y.attributes.platform==='IOS'));
             if (builds.length !== 1) return;
             const {id,attributes} = builds[0];
