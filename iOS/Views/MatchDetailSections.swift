@@ -147,8 +147,17 @@ struct MatchDetailHeader: View {
     var body: some View {
         Section {
             VStack(spacing: 8) {
-                if let venue {
-                    Text("\(localization.league(match.leagueID)) · \(venue)")
+                if showsDate {
+                    let context = [localization.league(match.leagueID), localization.round(for: match)]
+                        .compactMap { $0 }.joined(separator: " · ")
+                    Text(context).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("detail-competition-context")
+                    if let stadium = localization.venue(venue) {
+                        Text(stadium).font(.caption).foregroundStyle(.secondary)
+                    }
+                } else if let stadium = localization.venue(venue) {
+                    // Keep the deliberately compact More > demo header independent of live details.
+                    Text("\(localization.league(match.leagueID)) · \(stadium)")
                         .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 }
                 if showResult {
@@ -170,7 +179,7 @@ struct MatchDetailHeader: View {
                     .accessibilityIdentifier("detail-result-pending-\(match.id)")
                 }
                 if showsDate {
-                    Text(FootballTime.date(match.kickoff)).font(.caption).foregroundStyle(.secondary)
+                    Text("北京时间 \(FootballTime.date(match.kickoff))").font(.caption).foregroundStyle(.secondary)
                 }
             }.frame(maxWidth: .infinity).padding(.vertical, 8)
         }

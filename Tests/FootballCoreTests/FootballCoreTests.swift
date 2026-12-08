@@ -16,13 +16,38 @@ final class FootballCoreTests: XCTestCase {
     }
     func testLocalizationFallbackAndEditorialOverride() {
         let name = FootballEntityName(id: 100, officialName: "Unknown FC", zhHansName: " ")
-        XCTAssertEqual(FootballEntityLocalization().team(name), "球队 #100")
+        XCTAssertEqual(FootballEntityLocalization().team(name), "Unknown FC")
         XCTAssertEqual(FootballEntityLocalization(teamChineseNames: [100: "中文名"]).team(name), "中文名")
         let player = Player(id: 7, officialName: "Untranslated Player", zhHansName: nil,
                             nationality: "FR", position: .forward)
         XCTAssertEqual(FootballEntityLocalization().player(player), "Untranslated Player")
         XCTAssertEqual(FootballEntityLocalization(playerChineseNames: [7: "已审核名字"]).player(player), "已审核名字")
     }
+    func testChineseAliasesAndAccentedNamesMatchWithoutRenamingUnknowns() {
+        let l10n = FootballEntityLocalization()
+        let real = MockFootballDataProvider.sampleTeams.first { $0.name.officialName == "Real Madrid" }!
+        let barca = MockFootballDataProvider.sampleTeams.first { $0.name.officialName == "Barcelona" }!
+        let bodo = Team(id: 8001, leagueID: .championsLeague,
+                        name: FootballEntityName(id: 8001, officialName: "FK Bodø/Glimt"))
+        let sporting = Team(id: 8002, leagueID: .championsLeague,
+                            name: FootballEntityName(id: 8002, officialName: "Sporting Clube de Portugal"))
+        let other = Team(id: 8003, leagueID: .championsLeague,
+                         name: FootballEntityName(id: 8003, officialName: "Sporting Kansas City"))
+        let teams = [real, barca, bodo, sporting, other]
+        XCTAssertEqual(l10n.filterTeams(teams, matching: "皇马").map(\.id), [real.id])
+        XCTAssertEqual(l10n.filterTeams(teams, matching: "Barca").map(\.id), [barca.id])
+        XCTAssertEqual(l10n.filterTeams(teams, matching: " hjmdl ").map(\.id), [real.id])
+        XCTAssertEqual(l10n.filterTeams(teams, matching: "BODO GLIMT").map(\.id), [bodo.id])
+        XCTAssertEqual(l10n.filterTeams(teams, matching: "里斯本竞技").map(\.id), [sporting.id])
+        XCTAssertEqual(l10n.team(bodo.name), "博德闪耀")
+        XCTAssertEqual(l10n.team(other.name), "Sporting Kansas City")
+        XCTAssertEqual(l10n.player(Player(id: 77, officialName: "Kylian Mbappe", zhHansName: nil,
+                                         nationality: "France", position: .forward)), "基利安·姆巴佩")
+        XCTAssertEqual(l10n.venue("Spotify Camp Nou"), "诺坎普球场")
+        XCTAssertEqual(l10n.venue("Unknown Stadium"), "Unknown Stadium")
+        XCTAssertNil(l10n.venue(nil))
+    }
+
     func testShanghaiDayBoundaries() {
         let interval = FootballCalendar.day(offset: 0, relativeTo: now)
         XCTAssertEqual(interval.start, ISO8601DateFormatter().date(from: "2026-09-28T16:00:00Z"))

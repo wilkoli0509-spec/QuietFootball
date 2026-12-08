@@ -106,6 +106,10 @@ enum FootballDataV4 {
     }
 
     struct Match: Decodable {
+        struct Season: Decodable { let startDate: String? }
+        let season: Season?
+        let matchday: Int?
+        let stage, venue: String?
         let id: Int
         let utcDate: Date
         let lastUpdated: Date?
@@ -132,7 +136,8 @@ enum FootballDataV4 {
             }
             return FootballMatch(id: id, leagueID: league, home: home, away: away, kickoff: utcDate,
                 status: state, minute: minute, score: score?.fullTime?.score, updatedAt: lastUpdated ?? received,
-                halfTimeScore: score?.halfTime?.score)
+                halfTimeScore: score?.halfTime?.score, matchday: matchday, stage: stage,
+                seasonStartYear: season?.startDate.flatMap { Int($0.prefix(4)) })
         }
 
         func detail(received: Date) throws -> MatchDetail {
@@ -153,7 +158,7 @@ enum FootballDataV4 {
             for sub in substitutions ?? [] { append(sub, .substitution) }
             events.sort { ($0.minute, $0.addedMinute ?? 0, $0.id) < ($1.minute, $1.addedMinute ?? 0, $1.id) }
             return MatchDetail(match: match, events: events, lineups: [homeTeam.starters, awayTeam.starters].compactMap { $0 },
-                               statistics: [])
+                               statistics: [], venue: venue)
         }
     }
 

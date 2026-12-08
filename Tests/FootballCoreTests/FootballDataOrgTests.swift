@@ -212,6 +212,32 @@ extension FootballDataOrgTests {
                        ["周二", "昨天", "今天", "明天", "周六"])
     }
 
+    func testMatchDetailLocalizesStagesWithoutGuessingOldFormat() throws {
+        func fixture(_ stage: String, year: Int?) throws -> MatchDetail {
+            let season = year.map { ",\"season\":{\"startDate\":\"\($0)-09-01\"}" } ?? ""
+            let json = """
+                {"id":500,"utcDate":"2026-12-08T20:00:00Z","status":"TIMED","competition":{"code":"CL"},
+                 "homeTeam":{"id":81,"name":"FC Barcelona"},"awayTeam":{"id":86,"name":"Real Madrid CF"},
+                 "matchday":6,"stage":"\(stage)","venue":"Spotify Camp Nou"\(season)}
+                """
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            return try decoder.decode(FootballDataV4.Match.self, from: Data(json.utf8)).detail(received: Date())
+        }
+        let l10n = FootballEntityLocalization()
+        let latest = try fixture("GROUP_STAGE", year: 2026)
+        XCTAssertEqual(l10n.round(for: latest.match), "联赛阶段 第6轮")
+        XCTAssertEqual(l10n.round(for: try fixture("GROUP_STAGE", year: 2023).match), "小组赛 第6轮")
+        XCTAssertEqual(l10n.round(for: try fixture("QUARTER_FINALS", year: nil).match), "1/4决赛")
+        XCTAssertNil(l10n.round(for: try fixture("UNRECOGNIZED", year: 2026).match))
+        XCTAssertEqual(l10n.venue(latest.venue), "诺坎普球场")
+        // Optional presentation metadata is backward compatible with existing snapshots.
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(latest.match)) as? [String: Any])
+        for key in ["matchday", "stage", "seasonStartYear"] { legacy.removeValue(forKey: key) }
+        let old = try JSONDecoder().decode(FootballMatch.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(l10n.round(for: old))
+    }
+
     func testTeamSearchMatchesChineseOfficialAndShortNames() throws {
         let data = Data(#"[{"id":263,"name":"Deportivo Alavés","shortName":"Alavés"},{"id":560,"name":"RC Deportivo La Coruña","shortName":"Dépor"}]"#.utf8)
         let teams = try JSONDecoder().decode([FootballDataV4.Club].self, from: data).compactMap { $0.team(in: .laLiga) }

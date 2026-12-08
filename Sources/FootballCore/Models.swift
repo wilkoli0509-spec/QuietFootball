@@ -77,6 +77,9 @@ public struct FootballMatch: Identifiable, Codable, Hashable, Sendable {
     public let score: Score?
     public let updatedAt: Date
     public var halfTimeScore: Score? = nil
+    public var matchday: Int? = nil
+    public var stage: String? = nil
+    public var seasonStartYear: Int? = nil
 }
 public enum EventKind: String, Codable, Sendable { case goal, yellowCard, redCard, substitution }
 public struct MatchEvent: Identifiable, Codable, Hashable, Sendable {

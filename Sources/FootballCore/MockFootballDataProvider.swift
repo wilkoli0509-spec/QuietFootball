@@ -50,7 +50,8 @@ public struct MockFootballDataProvider: FootballDataProvider {
                     return FootballMatch(id: (offset + 2) * 1000 + league.rawValue * 10 + pair,
                         leagueID: league, home: teams[pair * 2], away: teams[pair * 2 + 1],
                         kickoff: kickoff, status: status, minute: status.isLive ? 67 : nil,
-                        score: status == .scheduled ? nil : Score(home: 2, away: 1), updatedAt: referenceDate)
+                        score: status == .scheduled ? nil : Score(home: 2, away: 1), updatedAt: referenceDate,
+                        matchday: 15 + offset, stage: "REGULAR_SEASON")
                 }
             }
         }
