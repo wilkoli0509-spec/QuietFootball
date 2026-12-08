@@ -40,6 +40,13 @@ public enum FootballCalendar {
     }
     public static let matchDayOffsets = -90...90
 
+    public static func matchDayOffset(from now: Date, to date: Date) -> Int {
+        let local = calendar
+        let difference = local.dateComponents([.day], from: local.startOfDay(for: now),
+                                              to: local.startOfDay(for: date)).day ?? 0
+        return min(matchDayOffsets.upperBound, max(matchDayOffsets.lowerBound, difference))
+    }
+
     public static func matchDayTitle(offset: Int, date: Date) -> String {
         switch offset {
         case -1: return "昨天"

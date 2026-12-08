@@ -141,6 +141,22 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(app.buttons["match-1010"].waitForExistence(timeout: 10))
     }
 
+    func testMatchCalendarReturnsToTodayFromYesterday() {
+        launch()
+        app.buttons["昨天"].tap()
+        XCTAssertTrue(app.buttons["match-1010"].waitForExistence(timeout: 10))
+        let calendar = app.buttons["match-calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
+        calendar.tap()
+        XCTAssertTrue(app.navigationBars["比赛日历"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["日期按北京时间计算"].exists)
+        capture("date-01-beijing-calendar")
+        app.buttons["calendar-back-to-today"].tap()
+        XCTAssertTrue(app.buttons["match-2010"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["今天"].isSelected)
+        XCTAssertFalse(app.buttons["match-1010"].exists)
+    }
+
     func testCompetitionMenuListsExpansionAndShowsUnconfiguredSource() {
         launch()
         let filter = app.buttons["match-competition-filter"]
