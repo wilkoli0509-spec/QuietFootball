@@ -111,7 +111,7 @@ export async function probe(day, { env = process.env, request = fetch, pitchID, 
     else if (provider === 'apiFootball')
       results = [await get(provider, '/fixtures', { date: day, timezone: 'Asia/Shanghai' })];
     else
-      results = [await get(provider, '/v1/date/' + from), await get(provider, '/v1/date/' + to)];
+      results = [await get(provider, '/v1/date/' + from, {status:'all'}), await get(provider, '/v1/date/' + to, {status:'all'})];
     report.fixtures[provider] = reportDay(provider, results);
   }));
 
