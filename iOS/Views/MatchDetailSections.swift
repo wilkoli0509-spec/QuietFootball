@@ -3,6 +3,16 @@ import FootballCore
 
 enum DetailPanel: String, CaseIterable {
     case events = "事件", lineups = "阵容", statistics = "统计"
+
+    static func available(for detail: MatchDetail) -> [Self] {
+        allCases.filter { panel in
+            switch panel {
+            case .events: !detail.events.isEmpty
+            case .lineups: !detail.lineups.isEmpty
+            case .statistics: !detail.statistics.isEmpty
+            }
+        }
+    }
 }
 
 @MainActor
@@ -25,6 +35,7 @@ struct MatchDetailSections: View {
     let detail: MatchDetail
     let localization: FootballEntityLocalization
     var panel: Binding<DetailPanel>? = nil
+    var visiblePanel: DetailPanel? = nil
     var showsHeader = true
     let openPlayer: (Player, Team) -> Void
 
@@ -62,7 +73,9 @@ struct MatchDetailSections: View {
         }
     }
 
-    private func shows(_ item: DetailPanel) -> Bool { panel == nil || panel?.wrappedValue == item }
+    private func shows(_ item: DetailPanel) -> Bool {
+        (panel?.wrappedValue ?? visiblePanel).map { $0 == item } ?? true
+    }
 
     private func eventRow(_ event: MatchEvent) -> some View {
         let team = event.teamID == detail.match.home.id ? detail.match.home : detail.match.away
