@@ -123,12 +123,20 @@ export async function probe(day, { env = process.env, request = fetch, pitchID, 
   if (pitchID && active.includes('pitch')) {
     report.detail.pitch = {};
     for (const resource of ['live','lineups','events','shots']) {
-      report.detail.pitch[resource] = await describe('pitch', '/v1/matches/' + pitchID + '/' + resource, {}, j => ({
-        fields: keys(j.data), shotCount: Array.isArray(j.data?.shots) ? j.data.shots.length : null,
-        perShotXG: Array.isArray(j.data?.shots) ? j.data.shots.filter(x => Number.isFinite(x.xg)).length : null,
-        namedFreshness: j.data?.freshness?.stale === true ? 'stale' : j.data?.freshness?.stale === false ? 'not_stale' : null,
-        snapshotAgeSeconds: Number.isFinite(j.data?.freshness?.age_seconds) ? j.data.freshness.age_seconds : null,
-      }));
+      report.detail.pitch[resource] = await describe('pitch', '/v1/matches/' + pitchID + '/' + resource, {}, j => {
+        const data = j.data;
+        const shots = Array.isArray(data?.periods) ? data.periods.flatMap(period =>
+          Array.isArray(period?.shots) ? period.shots : []) : null;
+        return {
+          fields: keys(data), shotCount: shots?.length ?? null,
+          perShotXG: shots?.filter(x => Number.isFinite(x?.expected_goals)).length ?? null,
+          confirmedHome: typeof data?.home?.confirmed === 'boolean' ? data.home.confirmed : null,
+          confirmedAway: typeof data?.away?.confirmed === 'boolean' ? data.away.confirmed : null,
+          eventCount: Array.isArray(data?.events) ? data.events.length : null,
+          namedFreshness: data?.freshness?.stale === true ? 'stale' : data?.freshness?.stale === false ? 'not_stale' : null,
+          snapshotAgeSeconds: Number.isFinite(data?.freshness?.age_seconds) ? data.freshness.age_seconds : null,
+        };
+      });
     }
   }
   if (apiFixtureID && active.includes('apiFootball')) {
