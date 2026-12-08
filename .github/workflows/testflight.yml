@@ -1,4 +1,4 @@
-name: TestFlight build 15 read-only status
+name: TestFlight build 15 owner-only release
 on:
   workflow_dispatch:
     inputs:
@@ -7,48 +7,71 @@ on:
         required: true
         type: string
 permissions: {}
+concurrency:
+  group: quietfootball-testflight
+  cancel-in-progress: false
 jobs:
-  status:
+  personal-testflight:
     if: inputs.bundle_id == 'com.wilkoli0509spec.quietfootball'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Read build status from Apple without modifying distribution
+      - name: Verify exact build and audience, update encryption metadata, enable only the owner
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+          OWNER: wilkoli0509@gmail.com
         run: |
-          set -euo pipefail
           node <<'JS'
-          const { sign } = require('node:crypto');
-          const { KEY_ID, ISSUER_ID, API_KEY } = process.env;
-          const b64 = v => Buffer.from(JSON.stringify(v)).toString('base64url');
-          const now = Math.floor(Date.now()/1000);
-          const base = b64({alg:'ES256',kid:KEY_ID,typ:'JWT'})+'.'+b64({iss:ISSUER_ID,iat:now,exp:now+120,aud:'appstoreconnect-v1'});
-          const token = base+'.'+sign('sha256',Buffer.from(base),{key:API_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url');
-          async function get(path, query={}) {
-            const u = new URL('/v1/'+path,'https://api.appstoreconnect.apple.com');
-            u.search = new URLSearchParams(query).toString();
-            const r = await fetch(u,{headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(15000)});
-            if (!r.ok) {
-              console.log(JSON.stringify({endpoint:path.split('/').at(-1),http:r.status}));
-              return null;
+          const {sign}=require('node:crypto');
+          const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+          const now=Math.floor(Date.now()/1000);
+          const {KEY_ID,ISSUER_ID,API_KEY,OWNER}=process.env;
+          const jwt=enc({alg:'ES256',kid:KEY_ID,typ:'JWT'})+'.'+enc({iss:ISSUER_ID,iat:now,exp:now+120,aud:'appstoreconnect-v1'});
+          const token=jwt+'.'+sign('sha256',Buffer.from(jwt),{key:API_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url');
+          const valid=id=>/^[a-f0-9-]{36}$/i.test(id);
+          async function req(label,path,query={},method='GET',body){
+            const url=new URL('/v1/'+path,'https://api.appstoreconnect.apple.com');
+            url.search=new URLSearchParams(query).toString();
+            const r=await fetch(url,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(15000)});
+            console.log(JSON.stringify({step:label,http:r.status}));
+            return !r.ok?null:r.status===204?true:await r.json();
+          }
+          const buildQuery={'filter[app]':'6840196924','filter[version]':'15','include':'preReleaseVersion,betaGroups,individualTesters','fields[preReleaseVersions]':'version,platform','fields[builds]':'version,processingState,usesNonExemptEncryption,preReleaseVersion,betaGroups,individualTesters','fields[betaGroups]':'isInternalGroup','fields[betaTesters]':'invitationType','limit[betaGroups]':'50','limit[individualTesters]':'50'};
+          const detail=id=>req('Apple TestFlight status','builds/'+id+'/buildBetaDetail',{'fields[buildBetaDetails]':'internalBuildState,externalBuildState'});
+          function select(b){return b?.data.filter(x=>x.attributes.version==='15' && b.included?.some(y=>y.type==='preReleaseVersions' && y.id===x.relationships?.preReleaseVersion?.data?.id && y.attributes.platform==='IOS' && y.attributes.version==='0.1.4'));}
+          async function main(){
+            const [b,g]=await Promise.all([req('exact build and direct audience','builds',buildQuery),req('application beta group inventory','betaGroups',{'filter[app]':'6840196924','fields[betaGroups]':'isInternalGroup,hasAccessToAllBuilds','limit':'50'})]);
+            const matches=select(b);
+            if(matches?.length!==1 || !g || g.links?.next) return console.log('STOP: cannot verify app, build and group inventory.');
+            const build=matches[0], id=build.id, a=build.attributes, rel=build.relationships;
+            const groups=rel?.betaGroups?.data, individual=rel?.individualTesters?.data;
+            if(!valid(id)||a.processingState!=='VALID'||!Array.isArray(groups)||!Array.isArray(individual)||individual.length||rel.betaGroups.links?.next||rel.individualTesters.links?.next) return console.log('STOP: cannot verify build direct audience.');
+            const internal=g.data.filter(x=>x.attributes.isInternalGroup===true);
+            if(internal.length!==1||!valid(internal[0].id)||groups.some(x=>x.id!==internal[0].id)) return console.log('STOP: audience is not limited to the sole internal group.');
+            const gid=internal[0].id;
+            const testers=await req('verify sole authorized tester','betaGroups/'+gid+'/betaTesters',{'fields[betaTesters]':'email','limit':'2'});
+            if(!testers||testers.links?.next||testers.data.length!==1||testers.data[0].attributes.email?.trim().toLowerCase()!==OWNER) return console.log('STOP: cannot verify that only the owner is in the group.');
+            const d=await detail(id);
+            if(!d || !['MISSING_EXPORT_COMPLIANCE','READY_FOR_BETA_TESTING','IN_BETA_TESTING','READY_FOR_BETA_SUBMISSION','INTERNAL_TESTING','READY_FOR_TESTING','TESTING'].includes(d.data.attributes.internalBuildState)) return console.log(JSON.stringify({stopped:'unexpected internal build state',state:d?.data?.attributes}));
+            if(a.usesNonExemptEncryption===null&&d.data.attributes.internalBuildState==='MISSING_EXPORT_COMPLIANCE'){
+              const p=await req('submit authorized exempt-encryption setting','builds/'+id,{},'PATCH',{data:{type:'builds',id,attributes:{usesNonExemptEncryption:false}}});
+              if(p?.data?.attributes?.usesNonExemptEncryption!==false) return console.log('STOP: Apple has not confirmed the exemption.');
+            } else if(a.usesNonExemptEncryption!==false) return console.log('STOP: existing encryption setting differs.');
+            let after=await req('recheck exact build audience','builds',buildQuery);
+            let info=select(after)?.[0];
+            if(!info || info.attributes.usesNonExemptEncryption!==false || !Array.isArray(info.relationships?.betaGroups?.data) || !Array.isArray(info.relationships?.individualTesters?.data) || info.relationships.individualTesters.data.length || info.relationships.betaGroups.data.some(x=>x.id!==gid)) return console.log('STOP: updated audience could not be verified.');
+            if(!info.relationships.betaGroups.data.some(x=>x.id===gid)){
+              if(!await req('add build only to the verified owner group','betaGroups/'+gid+'/relationships/builds',{},'POST',{data:[{type:'builds',id}]})) return console.log('STOP: Apple did not accept the owner-only group assignment.');
+              after=await req('verify owner group assignment','builds',buildQuery);
+              info=select(after)?.[0];
             }
-            return await r.json();
+            const groupData=info?.relationships?.betaGroups?.data;
+            const individualData=info?.relationships?.individualTesters?.data;
+            const verified=Array.isArray(groupData)&&groupData.length===1&&groupData[0].id===gid&&Array.isArray(individualData)&&!individualData.length;
+            const final=await detail(id);
+            console.log(JSON.stringify({verifiedOwnerOnly:verified,exemptionConfirmed:info?.attributes?.usesNonExemptEncryption===false,beta:final?.data?.attributes}));
           }
-          async function main() {
-            const q = await get('builds',{'filter[app]':'6840196924','filter[version]':'15','include':'preReleaseVersion','fields[preReleaseVersions]':'version,platform','fields[builds]':'version,uploadedDate,processingState,usesNonExemptEncryption,buildAudienceType,preReleaseVersion'});
-            if (!q) { process.exitCode = 1; return; }
-            console.log(JSON.stringify({buildCount:q.data.length,versions:q.included?.map(x=>x.attributes)}));
-            const builds = q.data.filter(x=>x.attributes.version==='15' && q.included?.some(y=>y.id===x.relationships.preReleaseVersion.data.id && y.attributes.platform==='IOS'));
-            if (builds.length !== 1) return;
-            const {id,attributes} = builds[0];
-            if (!/^[a-f0-9-]{36}$/i.test(id)) return;
-            console.log(JSON.stringify({build:attributes}));
-            const [d,g] = await Promise.all([get('builds/'+id+'/buildBetaDetail',{'fields[buildBetaDetails]':'internalBuildState,externalBuildState'}),get('builds/'+id+'/betaGroups',{'fields[betaGroups]':'name,isInternalGroup,hasAccessToAllBuilds','limit':'50'})]);
-            if(d) console.log(JSON.stringify({beta:d.data.attributes}));
-            if(g) console.log(JSON.stringify({groups:g.data.map(x=>x.attributes),hasMore:!!g.links?.next}));
-          }
-          main().catch(()=>{console.log('Apple status query did not complete.');process.exitCode=1;});
+          main().catch(()=>{ console.log('STOP: request failed without printing credentials or private records.');process.exitCode=1; });
           JS
