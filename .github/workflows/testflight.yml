@@ -1,107 +1,54 @@
-name: TestFlight internal build
+name: TestFlight build 15 read-only status
 on:
   workflow_dispatch:
     inputs:
       bundle_id:
-        description: App Store Connect 中已注册的 Bundle ID
+        description: Registered app bundle ID
         required: true
         type: string
-permissions:
-  contents: read
-concurrency:
-  group: quietfootball-testflight
-  cancel-in-progress: false
+permissions: {}
 jobs:
-  upload:
-    runs-on: xcode-27
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
-    timeout-minutes: 45
+  status:
+    if: inputs.bundle_id == 'com.wilkoli0509spec.quietfootball'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
-      - name: Check required configuration
+      - name: Read build status from Apple without modifying distribution
         env:
-          BUNDLE_ID: ${{ inputs.bundle_id }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
         run: |
           set -euo pipefail
-          for name in TEAM_ID KEY_ID ISSUER_ID API_KEY; do
-            if [[ -z "${!name}" ]]; then echo "Missing GitHub Actions secret: $name" >&2; exit 2; fi
-          done
-          if [[ ! "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ || "$BUNDLE_ID" == com.example.* ]]; then
-            echo 'Enter the registered App Store Connect Bundle ID.' >&2
-            exit 2
-          fi
-          version="$(xcodebuild -version | awk '/^Xcode / { print $2 }')"
-          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
-          echo "Xcode $version / iOS SDK $sdk"
-          if (( ${version%%.*} < 26 || ${sdk%%.*} < 26 )); then
-            echo 'App Store Connect requires Xcode 26 and iOS 26 SDK or later.' >&2
-            exit 2
-          fi
-      - name: Bundle optional football-data.org token and public relay URL
-        env:
-          FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
-          CHINA_FEED_BASE_URL: ${{ vars.CHINA_FEED_BASE_URL }}
-        run: |
-          python3 - <<'PYTHON'
-          import json, os
-          from pathlib import Path
-          from urllib.parse import urlsplit
-          def bundle(name, value):
-              if not value:
-                  return
-              asset = Path(f'iOS/Assets.xcassets/{name}.dataset')
-              asset.mkdir()
-              (asset / 'value').write_text(value)
-              (asset / 'Contents.json').write_text(json.dumps({
-                  'info': {'version': 1, 'author': 'xcode'},
-                  'data': [{'idiom': 'universal', 'filename': 'value'}]
-              }))
-          bundle('FootballDataToken', os.environ.get('FOOTBALL_DATA_TOKEN', '').strip())
-          relay = os.environ.get('CHINA_FEED_BASE_URL', '').strip()
-          parsed = urlsplit(relay)
-          if relay and (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment):
-              raise SystemExit('CHINA_FEED_BASE_URL must be a public HTTPS origin or base path with no credentials, query or fragment.')
-          bundle('ChinaFeedURL', relay)
-          PYTHON
-      - name: Archive, sign and upload to App Store Connect
-        env:
-          BUNDLE_ID: ${{ inputs.bundle_id }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
-        run: |
-          set -euo pipefail
-          umask 077
-          key_dir="$(mktemp -d -t quietfootball-api-key)"
-          key_path="$key_dir/AuthKey_$KEY_ID.p8"
-          options_path="$key_dir/ExportOptions.plist"
-          trap 'rm -rf "$key_dir"' EXIT
-          printf '%s' "$API_KEY" > "$key_path"
-          python3 - "$options_path" <<'PY'
-          import os, plistlib, sys
-          with open(sys.argv[1], 'wb') as output:
-              plistlib.dump({'method': 'app-store-connect', 'destination': 'upload',
-                             'signingStyle': 'automatic', 'teamID': os.environ['TEAM_ID'],
-                             'manageAppVersionAndBuildNumber': False}, output)
-          PY
-          xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/QuietFootball.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$key_path" -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID" \
-            "DEVELOPMENT_TEAM=$TEAM_ID" "PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE_ID" \
-            "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER" archive
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/QuietFootball.xcarchive" \
-            -exportPath "$RUNNER_TEMP/QuietFootball-export" \
-            -exportOptionsPlist "$options_path" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$key_path" -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID"
+          node <<'JS'
+          const { sign } = require('node:crypto');
+          const { KEY_ID, ISSUER_ID, API_KEY } = process.env;
+          const b64 = v => Buffer.from(JSON.stringify(v)).toString('base64url');
+          const now = Math.floor(Date.now()/1000);
+          const base = b64({alg:'ES256',kid:KEY_ID,typ:'JWT'})+'.'+b64({iss:ISSUER_ID,iat:now,exp:now+120,aud:'appstoreconnect-v1'});
+          const token = base+'.'+sign('sha256',Buffer.from(base),{key:API_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url');
+          async function get(path, query={}) {
+            const u = new URL('/v1/'+path,'https://api.appstoreconnect.apple.com');
+            u.search = new URLSearchParams(query).toString();
+            const r = await fetch(u,{headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(15000)});
+            if (!r.ok) {
+              console.log(JSON.stringify({endpoint:path.split('/').at(-1),http:r.status}));
+              return null;
+            }
+            return await r.json();
+          }
+          async function main() {
+            const q = await get('builds',{'filter[app]':'6840196924','filter[version]':'15','include':'preReleaseVersion','fields[preReleaseVersions]':'version,platform','fields[builds]':'version,uploadedDate,processingState,usesNonExemptEncryption,buildAudienceType,preReleaseVersion'});
+            if (!q) { process.exitCode = 1; return; }
+            console.log(JSON.stringify({buildCount:q.data.length,versions:q.included?.map(x=>x.attributes)}));
+            const builds = q.data.filter(x=>x.attributes.version==='15' && q.included?.some(y=>y.id===x.relationships.preReleaseVersion.data.id && y.attributes.platform==='IOS'));
+            if (builds.length !== 1) return;
+            const {id,attributes} = builds[0];
+            if (!/^[a-f0-9-]{36}$/i.test(id)) return;
+            console.log(JSON.stringify({build:attributes}));
+            const [d,g] = await Promise.all([get('builds/'+id+'/buildBetaDetail',{'fields[buildBetaDetails]':'internalBuildState,externalBuildState'}),get('builds/'+id+'/betaGroups',{'fields[betaGroups]':'name,isInternalGroup,hasAccessToAllBuilds','limit':'50'})]);
+            if(d) console.log(JSON.stringify({beta:d.data.attributes}));
+            if(g) console.log(JSON.stringify({groups:g.data.map(x=>x.attributes),hasMore:!!g.links?.next}));
+          }
+          main().catch(()=>{console.log('Apple status query did not complete.');process.exitCode=1;});
+          JS
