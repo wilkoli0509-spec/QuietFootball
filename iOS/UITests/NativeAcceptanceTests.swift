@@ -60,7 +60,10 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(skeleton.waitForExistence(timeout: 4))
         XCTAssertFalse(liveMatch.exists)
         capture("score-01-first-load")
-        XCTAssertTrue(liveMatch.waitForExistence(timeout: 45))
+        let release = app.buttons["ui-release-initial-score-fixture"]
+        XCTAssertTrue(release.waitForExistence(timeout: 5))
+        release.tap()
+        XCTAssertTrue(liveMatch.waitForExistence(timeout: 15))
         XCTAssertFalse(skeleton.exists)
         capture("score-02-loaded")
 

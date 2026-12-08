@@ -17,6 +17,28 @@ struct QuietFootballApp: App {
                 .id(dependencies.isDemo)
                 .preferredColorScheme(testColorScheme)
                 .environment(\.locale, Locale(identifier: "zh_Hans_CN"))
+                #if DEBUG
+                .overlay(alignment: .bottomTrailing) {
+                    if let gate = dependencies.uiScoreFixtureGate {
+                        UIScoreFixtureControl(gate: gate)
+                    }
+                }
+                #endif
         }
     }
 }
+
+#if DEBUG
+private struct UIScoreFixtureControl: View {
+    @ObservedObject var gate: UIScoreFixtureGate
+
+    var body: some View {
+        if !gate.isReleased {
+            Button("继续测试") { gate.release() }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("ui-release-initial-score-fixture")
+                .padding()
+        }
+    }
+}
+#endif

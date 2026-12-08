@@ -12,6 +12,9 @@ final class AppDependencies: ObservableObject {
     var canRetry: Bool { isDemo && !(configuredProvider is MockFootballDataProvider) }
     let localization: FootballEntityLocalization
     let pitchShots: PitchShotProvider?
+    #if DEBUG
+    private(set) var uiScoreFixtureGate: UIScoreFixtureGate?
+    #endif
     private(set) var favorites: FavoritesStore
     init(provider: any FootballDataProvider = MockFootballDataProvider(),
          repository: any FavoritesRepository = UserDefaultsFavoritesRepository(),
@@ -33,14 +36,16 @@ final class AppDependencies: ObservableObject {
             if ProcessInfo.processInfo.arguments.contains("--reset-ui-favorites") {
                 defaults.removePersistentDomain(forName: suite)
             }
+            let gate = ProcessInfo.processInfo.arguments.contains("--ui-score-delay") ? UIScoreFixtureGate() : nil
             let provider: any FootballDataProvider
-            if ProcessInfo.processInfo.arguments.contains("--ui-score-delay") {
-                provider = SlowScoreFixtureProvider()
+            if let gate {
+                provider = SlowScoreFixtureProvider(initialGate: gate)
             } else {
                 provider = MockFootballDataProvider()
             }
             let dependencies = AppDependencies(provider: provider, repository: UserDefaultsFavoritesRepository(defaults: defaults))
             // Slow test fixtures remain visibly marked demo and never poll the network.
+            dependencies.uiScoreFixtureGate = gate
             dependencies.isDemo = true
             return dependencies
         }
@@ -94,14 +99,38 @@ private final class PreviewFavoritesRepository: FavoritesRepository {
 }
 
 #if DEBUG
+// A launch-time timer can expire before XCTest obtains its first accessibility
+// snapshot. Hold the initial response until the test has observed loading.
+@MainActor
+final class UIScoreFixtureGate: ObservableObject {
+    @Published private(set) var isReleased = false
+
+    func release() { isReleased = true }
+
+    func wait() async throws {
+        while !isReleased {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try Task.checkCancellation()
+    }
+}
+
 private actor SlowScoreFixtureProvider: FootballDataProvider {
     private let sample = MockFootballDataProvider()
-    private var firstListRequest = true
+    private let initialGate: UIScoreFixtureGate
+    private var deliveredInitialList = false
+
+    init(initialGate: UIScoreFixtureGate) {
+        self.initialGate = initialGate
+    }
 
     func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
-        let delay = firstListRequest ? 35 : 14
-        firstListRequest = false
-        try await Task.sleep(for: .seconds(delay))
+        if deliveredInitialList {
+            try await Task.sleep(for: .seconds(14))
+        } else {
+            try await initialGate.wait()
+            deliveredInitialList = true
+        }
         return try await sample.matches(in: interval, teamIDs: teamIDs)
     }
 
