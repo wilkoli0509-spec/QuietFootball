@@ -173,7 +173,7 @@ struct TeamSelectionView: View {
                 }
             } else if model.isLoading || model.errorMessage == nil { ProgressView("加载球队") }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索中文或英文队名")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜队名、简称或拼音")
         .navigationTitle("管理球队").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         .task { await reload() }

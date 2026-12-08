@@ -11,21 +11,153 @@ public struct FootballEntityLocalization: Sendable {
         return value
     }
     public func team(_ name: FootballEntityName) -> String {
-        nonempty(teamChineseNames[name.id]) ?? nonempty(name.zhHansName) ?? nonempty(name.shortName) ?? "球队 #\(name.id)"
+        nonempty(teamChineseNames[name.id]) ?? nonempty(name.zhHansName) ??
+            Self.clubNames[Self.key(name.officialName)] ?? nonempty(name.shortName) ??
+            nonempty(name.officialName) ?? "球队 #\(name.id)"
     }
+
     public func filterTeams(_ teams: [Team], matching query: String) -> [Team] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return teams }
+        let original = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !original.isEmpty else { return teams }
+        let needle = Self.key(original)
+        guard !needle.isEmpty else { return [] }
+        let possiblePinyin = needle.unicodeScalars.allSatisfy { (97...122).contains($0.value) }
         return teams.filter { club in
-            [team(club.name), club.name.officialName, club.name.shortName].compactMap { $0 }.contains { name in
-                name.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            }
+            let label = team(club.name)
+            let names = [label, club.name.officialName, club.name.shortName].compactMap { $0 }
+                + (Self.fanAliases[label] ?? [])
+            if names.contains(where: { Self.key($0).contains(needle) }) { return true }
+            // Only index pinyin for Latin-letter searches. Never change the displayed team name.
+            guard possiblePinyin, needle.count >= 2,
+                  label.unicodeScalars.contains(where: { (0x3400...0x9FFF).contains($0.value) }),
+                  let latin = label.applyingTransform(.mandarinToLatin, reverse: false) else { return false }
+            let initials = latin.split(whereSeparator: \.isWhitespace).compactMap { $0.first }.map(String.init).joined()
+            return Self.key(latin).hasPrefix(needle) || Self.key(initials).hasPrefix(needle)
         }
     }
 
     public func player(_ player: Player) -> String {
-        nonempty(playerChineseNames[player.id]) ?? nonempty(player.zhHansName) ?? player.officialName
+        nonempty(playerChineseNames[player.id]) ?? nonempty(player.zhHansName) ??
+            Self.playerNames[Self.key(player.officialName)] ?? player.officialName
     }
+
+    public func venue(_ providerName: String?) -> String? {
+        guard let name = nonempty(providerName) else { return nil }
+        return Self.venueNames[Self.key(name)] ?? name
+    }
+
+    // Unknown or missing stages are left out instead of guessing from date or score.
+    public func round(for match: FootballMatch) -> String? {
+        let day = match.matchday.flatMap { $0 > 0 ? "第\($0)轮" : nil }
+        switch match.stage?.uppercased() {
+        case "REGULAR_SEASON": return day
+        case "LEAGUE_STAGE", "LEAGUE_PHASE": return ["联赛阶段", day].compactMap { $0 }.joined(separator: " ")
+        case "GROUP_STAGE":
+            let modernChampionsLeague = match.leagueID == .championsLeague &&
+                (match.seasonStartYear.map { $0 >= 2024 } ?? false)
+            return [modernChampionsLeague ? "联赛阶段" : "小组赛", day].compactMap { $0 }.joined(separator: " ")
+        case "PLAYOFFS": return "附加赛"
+        case "LAST_32": return "32强"
+        case "LAST_16": return "1/8决赛"
+        case "QUARTER_FINALS": return "1/4决赛"
+        case "SEMI_FINALS": return "半决赛"
+        case "FINAL": return "决赛"
+        default: return match.leagueID.hasStandings && match.leagueID != .championsLeague && match.stage == nil ? day : nil
+        }
+    }
+
+    private static func key(_ value: String) -> String {
+        let folded = value.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                                   locale: Locale(identifier: "en_US_POSIX"))
+        // Ø does not consistently decompose to O under Unicode diacritic folding.
+        let scalars = folded.replacingOccurrences(of: "ø", with: "o").unicodeScalars
+            .filter { CharacterSet.alphanumerics.contains($0) }
+        return String(String.UnicodeScalarView(scalars))
+    }
+
+    private static func lookup(_ groups: [(String, [String])]) -> [String: String] {
+        Dictionary(groups.flatMap { name, aliases in aliases.map { (key($0), name) } },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
+    // UEFA names and exact provider variants; never infer a team from a city substring.
+    private static let clubNames = lookup([
+        ("本菲卡", ["SL Benfica", "Benfica"]),
+        ("波尔图", ["FC Porto", "Porto"]),
+        ("葡萄牙体育", ["Sporting CP", "Sporting Clube de Portugal", "Sporting Lisbon"]),
+        ("布鲁日", ["Club Brugge", "Club Brugge KV", "Club Brugge K.V."]),
+        ("圣吉罗斯联合", ["Union Saint-Gilloise", "Royale Union Saint-Gilloise", "Union SG", "R. Union Saint-Gilloise"]),
+        ("博德闪耀", ["Bodø/Glimt", "FK Bodø/Glimt", "Bodo Glimt"]),
+        ("哥本哈根", ["FC København", "FC Copenhagen", "Copenhagen"]),
+        ("卡拉巴赫", ["Qarabağ", "Qarabağ FK", "Qarabag Agdam FK"]),
+        ("帕福斯", ["Pafos", "Pafos FC"]),
+        ("阿拉木图凯拉特", ["Kairat Almaty", "FC Kairat Almaty", "FC Qairat"]),
+        ("布拉格斯拉维亚", ["Slavia Praha", "SK Slavia Praha", "Slavia Prague"]),
+        ("奥林匹亚科斯", ["Olympiacos", "Olympiacos FC", "Olympiakos SFP"]),
+        ("加拉塔萨雷", ["Galatasaray", "Galatasaray SK", "Galatasaray AŞ"]),
+        ("费内巴切", ["Fenerbahçe", "Fenerbahçe SK"]),
+        ("阿贾克斯", ["Ajax", "AFC Ajax"]),
+        ("埃因霍温", ["PSV", "PSV Eindhoven"]),
+        ("费耶诺德", ["Feyenoord", "Feyenoord Rotterdam"]),
+        ("顿涅茨克矿工", ["Shakhtar", "Shakhtar Donetsk", "FC Shakhtar Donetsk"]),
+        ("布拉迪斯拉发", ["Slovan Bratislava", "ŠK Slovan Bratislava"]),
+        ("萨巴赫", ["Sabah", "Sabah FC"]),
+        ("林茨", ["LASK", "LASK Linz"]),
+        ("维京", ["Viking FK", "Viking Stavanger"]),
+        ("雅典AEK", ["AEK Athens", "AEK Athens FC"]),
+        ("毕尔巴鄂竞技", ["Athletic Club", "Athletic Club Bilbao", "Athletic Bilbao"]),
+        ("瓦伦西亚", ["Valencia CF", "Valencia"]),
+        ("巴黎圣日耳曼", ["Paris Saint-Germain", "Paris Saint-Germain FC", "PSG"]),
+        ("拜仁慕尼黑", ["FC Bayern München", "Bayern Munich", "Bayern München"])
+    ])
+
+    private static let fanAliases: [String: [String]] = [
+        "皇家马德里": ["皇马", "白衣军团", "hm"],
+        "巴塞罗那": ["巴萨", "巴塞", "Barça", "bs"],
+        "曼城": ["曼彻斯特城", "蓝月亮", "Man City", "MCFC"],
+        "曼联": ["曼彻斯特联", "红魔", "Man Utd", "MUFC"],
+        "阿森纳": ["枪手", "兵工厂"], "切尔西": ["蓝军"], "利物浦": ["红军"],
+        "托特纳姆热刺": ["托特纳姆", "热刺", "Spurs"],
+        "马德里竞技": ["马竞", "Atlético"], "拜仁慕尼黑": ["拜仁", "Bayern"],
+        "多特蒙德": ["多特", "大黄蜂", "BVB"], "勒沃库森": ["药厂"],
+        "巴黎圣日耳曼": ["大巴黎", "巴黎圣日门", "PSG"],
+        "国际米兰": ["国米", "蓝黑军团", "Inter"], "AC米兰": ["AC Milan", "红黑军团"],
+        "尤文图斯": ["尤文", "斑马军团"], "葡萄牙体育": ["里斯本竞技", "葡体"],
+        "瓦伦西亚": ["巴伦西亚"], "巴伦西亚": ["瓦伦西亚"], "博德闪耀": ["波杜基林特"],
+        "上海海港": ["海港", "上港", "上海上港"], "上海申花": ["申花"], "大连英博": ["英博"],
+        "北京国安": ["国安"], "山东泰山": ["泰山", "鲁能"], "成都蓉城": ["蓉城"]
+    ]
+
+    // Full-name or unambiguous intended spelling only, no guesses from a surname or initials.
+    private static let playerNames = lookup([
+        ("基利安·姆巴佩", ["Kylian Mbappé", "Kylian Mbappé Lottin"]),
+        ("裘德·贝林厄姆", ["Jude Bellingham", "Jude Victor William Bellingham"]),
+        ("维尼修斯", ["Vinícius Júnior", "Vinícius José Paixão de Oliveira Júnior"]),
+        ("拉明·亚马尔", ["Lamine Yamal", "Lamine Yamal Nasraoui Ebana"]),
+        ("佩德里", ["Pedri", "Pedro González López"]),
+        ("拉菲尼亚", ["Raphinha", "Raphael Dias Belloli"]),
+        ("埃尔林·哈兰德", ["Erling Haaland", "Erling Braut Haaland"]),
+        ("穆罕默德·萨拉赫", ["Mohamed Salah", "Mohamed Salah Hamed Mahrous Ghaly"]),
+        ("凯文·德布劳内", ["Kevin De Bruyne"]), ("哈里·凯恩", ["Harry Kane", "Harry Edward Kane"]),
+        ("利昂内尔·梅西", ["Lionel Messi", "Lionel Andrés Messi Cuccittini"]),
+        ("克里斯蒂亚诺·罗纳尔多", ["Cristiano Ronaldo", "Cristiano Ronaldo dos Santos Aveiro"]),
+        ("南野拓实", ["Takumi Minamino"]), ("久保建英", ["Takefusa Kubo"]),
+        ("远藤航", ["Wataru Endo"]), ("三笘薰", ["Kaoru Mitoma"]),
+        ("孙兴慜", ["Son Heung-min", "Heung-Min Son"]), ("李刚仁", ["Kang-in Lee", "Lee Kang-in"]),
+        ("武磊", ["Wu Lei", "Lei Wu"]), ("张玉宁", ["Zhang Yuning", "Yuning Zhang"])
+    ])
+
+    private static let venueNames = lookup([
+        ("诺坎普球场", ["Camp Nou", "Spotify Camp Nou"]),
+        ("圣地亚哥·伯纳乌球场", ["Santiago Bernabéu", "Estadio Santiago Bernabéu"]),
+        ("酋长球场", ["Emirates Stadium"]), ("伊蒂哈德球场", ["Etihad Stadium", "City of Manchester Stadium"]),
+        ("老特拉福德球场", ["Old Trafford"]), ("安菲尔德球场", ["Anfield"]),
+        ("斯坦福桥球场", ["Stamford Bridge"]), ("安联球场", ["Allianz Arena"]),
+        ("王子公园球场", ["Parc des Princes"]), ("圣西罗球场", ["San Siro"]),
+        ("朱塞佩·梅阿查球场", ["Stadio Giuseppe Meazza", "Giuseppe Meazza"]),
+        ("梭鱼湾足球场", ["Dalian Suoyuwan Football Stadium", "Suoyuwan Football Stadium"])
+    ])
+
     public func league(_ id: LeagueID) -> String {
         switch id {
         case .premierLeague: return "英超"

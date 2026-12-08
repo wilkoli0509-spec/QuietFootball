@@ -196,6 +196,8 @@ final class NativeAcceptanceTests: XCTestCase {
             XCTAssertTrue(score.waitForExistence(timeout: 10))
             XCTAssertLessThan(row.frame.maxX, score.frame.midX)
         }
+        XCTAssertTrue(app.staticTexts["英超 · 第16轮"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "北京时间 ")).firstMatch.exists)
         capture("04-pregame-detail")
         returnToMatches()
         app.buttons["今天"].tap()
@@ -288,6 +290,22 @@ final class NativeAcceptanceTests: XCTestCase {
         open("pitch-player-56009", name: "奥巴梅扬")
         open("roster-player-56001", name: "帕雷尼奥")
         open("roster-player-56013", name: "埃尔顿·莱特")
+    }
+
+    func testTeamSearchFindsClubByLocalInitials() {
+        launch()
+        selectTab("关注")
+        let manage = app.buttons["管理球队"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 10))
+        manage.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("hjmdl")
+        let real = app.buttons["favorite-team-201"]
+        XCTAssertTrue(real.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["favorite-team-202"].exists)
+        capture("zh-01-team-initials")
     }
 
     func testDarkAppearanceAndMoreScope() {
