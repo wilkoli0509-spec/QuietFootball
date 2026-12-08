@@ -54,6 +54,15 @@ final class FootballCoreTests: XCTestCase {
         XCTAssertEqual(interval.duration, 86_400)
         XCTAssertEqual(FootballCalendar.day(offset: -1, relativeTo: now).end, interval.start)
     }
+    func testMatchCalendarOffsetUsesBeijingDaysAndClampsToSupportedRange() throws {
+        let formatter = ISO8601DateFormatter()
+        let beforeMidnight = try XCTUnwrap(formatter.date(from: "2026-12-31T15:59:59Z"))
+        let afterMidnight = try XCTUnwrap(formatter.date(from: "2026-12-31T16:00:00Z"))
+        XCTAssertEqual(FootballCalendar.matchDayOffset(from: beforeMidnight, to: afterMidnight), 1)
+        XCTAssertEqual(FootballCalendar.matchDayOffset(from: afterMidnight, to: beforeMidnight), -1)
+        XCTAssertEqual(FootballCalendar.matchDayOffset(from: afterMidnight, to: beforeMidnight.addingTimeInterval(-100 * 86400)), -90)
+    }
+
     func testFixturesAndExclusiveEnd() async throws {
         let provider = MockFootballDataProvider(referenceDate: now)
         let today = try await provider.matches(in: FootballCalendar.day(offset: 0, relativeTo: now))

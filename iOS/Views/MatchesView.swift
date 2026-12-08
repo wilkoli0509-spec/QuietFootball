@@ -21,6 +21,8 @@ struct MatchesView: View {
     @State private var selectedOffset = 0
     @State private var datePage = 0
     @State private var dayAnchor = Date()
+    @State private var showCalendar = false
+    @State private var calendarDraft = Date()
     @State private var isVisible = true
     @State private var selectedCompetition: LeagueID?
     @State private var liveOnly = false
@@ -66,6 +68,7 @@ struct MatchesView: View {
         }
         .navigationTitle("比赛")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showCalendar) { matchCalendar }
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
         .onChange(of: selectedCompetition) { select?(nil) }
@@ -127,6 +130,18 @@ struct MatchesView: View {
                 .accessibilityAddTraits(liveOnly ? .isSelected : [])
                 .accessibilityIdentifier("match-live-filter")
             }
+            Button {
+                calendarDraft = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start
+                showCalendar = true
+            } label: {
+                Image(systemName: "calendar")
+                    .font(.body.weight(.medium))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("打开比赛日历")
+            .accessibilityIdentifier("match-calendar")
         }.frame(minHeight: 44)
     }
 
@@ -177,6 +192,50 @@ struct MatchesView: View {
                 Task { await reload() }
             }
         }
+    }
+
+    private var matchCalendar: some View {
+        let today = Date()
+        let offsets = FootballCalendar.matchDayOffsets
+        let first = FootballCalendar.day(offset: offsets.lowerBound, relativeTo: today).start
+        let last = FootballCalendar.day(offset: offsets.upperBound, relativeTo: today).start
+        return NavigationStack {
+            ScrollView {
+                VStack(spacing: 8) {
+                    DatePicker("比赛日期", selection: $calendarDraft, in: first...last, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                    Text("日期按北京时间计算")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal)
+            }
+            .navigationTitle("比赛日历")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { showCalendar = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("查看") { selectCalendarDay(calendarDraft) }
+                }
+                ToolbarItem(placement: .bottomBar) {
+                    Button("回到今天") { selectCalendarDay(Date()) }
+                        .accessibilityIdentifier("calendar-back-to-today")
+                }
+            }
+        }
+        .environment(\.calendar, FootballCalendar.calendar)
+        .environment(\.timeZone, FootballCalendar.calendar.timeZone)
+    }
+
+    private func selectCalendarDay(_ day: Date) {
+        let now = Date()
+        let offset = FootballCalendar.matchDayOffset(from: now, to: day)
+        dayAnchor = now
+        selectedOffset = offset
+        datePage = Int((Double(offset + 1) / 3).rounded(.down))
+        showCalendar = false
     }
 
     private var dateTabs: some View {
