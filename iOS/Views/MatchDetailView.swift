@@ -7,6 +7,7 @@ struct MatchDetailView: View {
     let dependencies: AppDependencies
     var isActive = true
     var summary: FootballMatch? = nil
+    @State private var selectedPanel: DetailPanel = .events
     @StateObject private var model = ResourceViewModel<MatchDetail>()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -25,8 +26,7 @@ struct MatchDetailView: View {
                 }
                 if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
                 if let detail {
-                    MatchDetailSections(detail: detail, localization: dependencies.localization,
-                                        showsHeader: false, openPlayer: openPlayer)
+                    detailBody(detail, openPlayer: openPlayer)
                 } else if model.errorMessage == nil {
                     if waiting {
                         ScoreLoadingCard(title: "正在加载比赛详情", showsLeague: false, rows: 2)
@@ -59,6 +59,35 @@ struct MatchDetailView: View {
             }
         }
     }
+    @ViewBuilder
+    private func detailBody(_ detail: MatchDetail, openPlayer: @escaping (Player, Team) -> Void) -> some View {
+        let panels = DetailPanel.available(for: detail)
+        let selected = panels.contains(selectedPanel) ? selectedPanel : panels.first
+        if panels.count > 1, let selected {
+            Picker("比赛详情栏目", selection: Binding(get: { selected }, set: { selectedPanel = $0 })) {
+                ForEach(panels, id: \.self) { panel in
+                    Text(panel == .events ? "赛况" : panel.rawValue).tag(panel)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("real-match-panels")
+            .listRowBackground(Color.clear)
+        }
+        if selected == .events {
+            KeyMatchEvents(detail: detail, localization: dependencies.localization)
+        }
+        if let selected {
+            MatchDetailSections(detail: detail, localization: dependencies.localization,
+                                visiblePanel: selected, showsHeader: false, openPlayer: openPlayer)
+        } else if model.errorMessage == nil {
+            Text(detail.match.status == .scheduled ? "有阵容或赛况后会显示在这里" : "数据源暂未提供本场的事件、阵容或统计")
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, 8)
+                .listRowBackground(Color.clear)
+        }
+    }
+
     private var displayedMatch: FootballMatch? {
         let seed = summary.flatMap { $0.id == id ? $0 : nil }
         guard let loaded = model.value?.match else { return seed }
@@ -129,5 +158,65 @@ private struct FollowMatchTeams: View {
         .accessibilityValue(followed ? "已关注" : "未关注")
         .accessibilityAddTraits(followed ? .isSelected : [])
         .accessibilityIdentifier("detail-follow-team-\(team.id)")
+    }
+}
+
+@MainActor
+private struct KeyMatchEvents: View {
+    let detail: MatchDetail
+    let localization: FootballEntityLocalization
+
+    private var incidents: [MatchEvent] {
+        detail.events
+            .filter { ($0.kind == .goal || $0.kind == .redCard) &&
+                ($0.teamID == detail.match.home.id || $0.teamID == detail.match.away.id) }
+            .sorted { ($0.minute, $0.addedMinute ?? 0, $0.id) < ($1.minute, $1.addedMinute ?? 0, $1.id) }
+    }
+
+    var body: some View {
+        let events = incidents
+        if !events.isEmpty {
+            Section("进球与红牌") {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 14) {
+                        side(detail.match.home, incidents: events)
+                        Divider()
+                        side(detail.match.away, incidents: events)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        side(detail.match.home, incidents: events)
+                        Divider()
+                        side(detail.match.away, incidents: events)
+                    }
+                }
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("key-match-events")
+            }
+        }
+    }
+
+    private func side(_ team: Team, incidents: [MatchEvent]) -> some View {
+        let events = incidents.filter { $0.teamID == team.id }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(localization.team(team.name)).font(.subheadline.weight(.semibold))
+            if events.isEmpty {
+                Text("暂无记录").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(events) { event in
+                let minute = "\(event.minute)" + (event.addedMinute.map { "+\($0)" } ?? "") + "′"
+                let name = event.player.map { localization.player($0) } ?? "球员待确认"
+                HStack(alignment: .top, spacing: 5) {
+                    Image(systemName: event.kind == .goal ? "soccerball" : "rectangle.portrait.fill")
+                        .foregroundStyle(event.kind == .redCard ? Color.red : .secondary)
+                        .accessibilityHidden(true)
+                    Text(minute).monospacedDigit().fixedSize()
+                    Text(name).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.caption)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(localization.event(event.kind))，\(minute)，\(name)")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
