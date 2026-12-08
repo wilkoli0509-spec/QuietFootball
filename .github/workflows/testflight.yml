@@ -51,24 +51,35 @@ jobs:
             console.log(JSON.stringify({internalGroupCount:internal.length,externalGroupCount:g.data.length-internal.length}));
             if(internal.length!==1||!g.data.every(x=>valid(x.id))) return console.log('STOP: cannot isolate one internal group.');
             const gid=internal[0].id;
-            async function audience(){
+            async function audience(soleID){
               const [direct,...listed]=await Promise.all([req('direct tester assignments','builds/'+id+'/relationships/individualTesters',{'limit':'50'}),...g.data.map(x=>req(x.id===gid?'owner-group builds':'other-group builds','betaGroups/'+x.id+'/relationships/builds',{'limit':'200'}))]);
-              if(!direct||direct.links?.next||direct.data.length||listed.some(x=>!x||x.links?.next)) return null;
+              if(!direct||direct.links?.next||direct.data.some(x=>x.id!==soleID)||listed.some(x=>!x||x.links?.next)) return null;
               const selected=g.data.filter((_,i)=>listed[i].data.some(x=>x.id===id)).map(x=>x.id);
-              return selected.every(x=>x===gid)?{assigned:selected.includes(gid)}:null;
+              return selected.every(x=>x===gid)?{assigned:selected.includes(gid),links:listed[g.data.findIndex(x=>x.id===gid)].data}:null;
             }
-            const [before,testers,d]=await Promise.all([audience(),req('verify sole authorized tester','betaGroups/'+gid+'/betaTesters',{'fields[betaTesters]':'email','limit':'2'}),detail(id)]);
-            if(!before||!testers||testers.links?.next||testers.data.length!==1||testers.data[0].attributes.email?.trim().toLowerCase()!==OWNER) return console.log('STOP: audience or owner identity could not be verified.');
+            const [testers,d,base]=await Promise.all([req('verify sole authorized tester','betaGroups/'+gid+'/betaTesters',{'fields[betaTesters]':'email,firstName,lastName','limit':'2'}),detail(id),req('verify previous personal build','builds',{...buildQuery,'filter[version]':'14'})]);
+            const tester=testers?.data?.length===1&&!testers.links?.next?testers.data[0]:null;
+            if(!tester||!valid(tester.id)) return console.log(JSON.stringify({stopped:'owner group does not have one confirmed member',memberCount:testers?.data?.length}));
+            const before=await audience(tester.id);
+            if(!before) return console.log('STOP: build audience is not verifiably personal.');
+            const norm=s=>s?.normalize('NFKC').replace(/[^a-z]/gi,'').toLowerCase();
+            const t=tester.attributes;
+            const displayMatch=new Set([norm((t.firstName??'')+(t.lastName??'')),norm((t.lastName??'')+(t.firstName??''))]).has('wanchaoli');
+            const legacy=base?.data?.filter(x=>x.attributes.version==='14'&&base.included?.some(y=>y.type==='preReleaseVersions'&&y.id===x.relationships?.preReleaseVersion?.data?.id&&y.attributes.platform==='IOS'&&y.attributes.version==='0.1.4'));
+            const legacyGroup=legacy?.length===1&&before.links.some(x=>x.id===legacy[0].id);
+            const identity=t.email?.trim().toLowerCase()===OWNER||displayMatch;
+            console.log(JSON.stringify({soleMember:true,ownerIdentityMatches:identity,previousPersonalBuildInSameGroup:legacyGroup}));
+            if(!identity&&!legacyGroup) return console.log('STOP: insufficient evidence this is the owner group.');
             if(!d) return console.log('STOP: unable to verify beta state.');
             if(a.usesNonExemptEncryption===null&&d.data.attributes.internalBuildState==='MISSING_EXPORT_COMPLIANCE'){
               const p=await req('submit authorized exempt-encryption setting','builds/'+id,{},'PATCH',{data:{type:'builds',id,attributes:{usesNonExemptEncryption:false}}});
               if(p?.data?.attributes?.usesNonExemptEncryption!==false) return console.log('STOP: Apple has not confirmed the exemption.');
             } else if(a.usesNonExemptEncryption!==false) return console.log('STOP: existing encryption setting differs.');
-            let scope=await audience();
+            let scope=await audience(tester.id);
             if(!scope) return console.log('STOP: updated audience could not be verified.');
             if(!scope.assigned){
               if(!await req('add build only to the verified owner group','betaGroups/'+gid+'/relationships/builds',{},'POST',{data:[{type:'builds',id}]})) return console.log('STOP: Apple did not accept the owner-only group assignment.');
-              scope=await audience();
+              scope=await audience(tester.id);
             }
             const info=select(await req('verify applied encryption setting','builds',buildQuery))?.[0];
             const verified=scope?.assigned===true;
