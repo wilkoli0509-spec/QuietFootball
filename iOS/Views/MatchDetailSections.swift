@@ -152,9 +152,13 @@ struct MatchDetailHeader: View {
                         .compactMap { $0 }.joined(separator: " · ")
                     Text(context).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                         .accessibilityIdentifier("detail-competition-context")
-                }
-                if let stadium = localization.venue(venue) {
-                    Text(stadium).font(.caption).foregroundStyle(.secondary)
+                    if let stadium = localization.venue(venue) {
+                        Text(stadium).font(.caption).foregroundStyle(.secondary)
+                    }
+                } else if let stadium = localization.venue(venue) {
+                    // Keep the deliberately compact More > demo header independent of live details.
+                    Text("\(localization.league(match.leagueID)) · \(stadium)")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 }
                 if showResult {
                     MatchRow(match: match, localization: localization)
