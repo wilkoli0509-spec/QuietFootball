@@ -255,7 +255,7 @@ private struct PitchShotGraphic: View {
             Canvas { context, size in
                 let field = CGRect(origin: .zero, size: size).insetBy(dx: 8, dy: 8)
                 let chalk = Color(uiColor: .secondaryLabel)
-                context.stroke(Path(rect: field), with: .color(chalk), lineWidth: 1)
+                context.stroke(Path(field), with: .color(chalk), lineWidth: 1)
                 var center = Path()
                 center.move(to: CGPoint(x: field.midX, y: field.minY))
                 center.addLine(to: CGPoint(x: field.midX, y: field.maxY))
@@ -263,7 +263,7 @@ private struct PitchShotGraphic: View {
                 for end in [field.minX, field.maxX - field.width * 16.5 / 105] {
                     let box = CGRect(x: end, y: field.minY + field.height * 0.2,
                                      width: field.width * 16.5 / 105, height: field.height * 0.6)
-                    context.stroke(Path(rect: box), with: .color(chalk), lineWidth: 0.75)
+                    context.stroke(Path(box), with: .color(chalk), lineWidth: 0.75)
                 }
                 for shot in summary.shots where !shot.ownGoal {
                     let x = field.minX + CGFloat(shot.x) / 105 * field.width
@@ -271,7 +271,7 @@ private struct PitchShotGraphic: View {
                     let radius = 3 + CGFloat(shot.xg) * 5
                     let bounds = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
                     let color = shot.side == .home ? home : away
-                    let point = shot.side == .home ? Path(ellipseIn: bounds) : Path(rect: bounds)
+                    let point = shot.side == .home ? Path(ellipseIn: bounds) : Path(bounds)
                     if shot.goal { context.fill(point, with: .color(color)) }
                     else { context.stroke(point, with: .color(color), lineWidth: 1.4) }
                 }
