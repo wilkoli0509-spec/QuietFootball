@@ -8,11 +8,15 @@ struct MatchDetailView: View {
     var isActive = true
     var summary: FootballMatch? = nil
     @State private var selectedPanel: DetailPanel = .events
+    @State private var pitchSummary: PitchShotSummary?
     @StateObject private var model = ResourceViewModel<MatchDetail>()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         let detail = model.value.flatMap { resultIsSafe($0.match) ? $0 : nil }
+        let pitchMatch = detail?.match
+        let verifiedPitch = pitchMatch.flatMap { match in pitchSummary.flatMap { $0.matches(match) ? $0 : nil } }
+        let pitchTaskKey = pitchMatch.map { "\($0.id)-\($0.status)-\($0.score?.home ?? -1)-\($0.score?.away ?? -1)-\(isActive)" }
         let waiting = detail == nil && model.errorMessage == nil && (model.isLoading || model.value == nil)
         PlayerProfileHost(localization: dependencies.localization, provider: dependencies.isDemo ? nil : dependencies.provider,
                           isDemo: dependencies.isDemo) { openPlayer in
@@ -26,7 +30,7 @@ struct MatchDetailView: View {
                 }
                 if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
                 if let detail {
-                    detailBody(detail, openPlayer: openPlayer)
+                    detailBody(detail, pitch: verifiedPitch, openPlayer: openPlayer)
                 } else if model.errorMessage == nil {
                     if waiting {
                         ScoreLoadingCard(title: "正在加载比赛详情", showsLeague: false, rows: 2)
@@ -45,6 +49,13 @@ struct MatchDetailView: View {
         }
         .navigationTitle("比赛详情").navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
+        .task(id: pitchTaskKey) {
+            guard isActive, !dependencies.isDemo, let pitchMatch,
+                  let provider = dependencies.pitchShots, pitchMatch.status == .finished else { return }
+            let loaded = await provider.summary(for: pitchMatch)
+            guard !Task.isCancelled else { return }
+            pitchSummary = loaded
+        }
         .task(id: "\(id)-\(scenePhase)-\(isActive)") {
             guard isActive, scenePhase == .active else { return }
             await reload()
@@ -60,8 +71,9 @@ struct MatchDetailView: View {
         }
     }
     @ViewBuilder
-    private func detailBody(_ detail: MatchDetail, openPlayer: @escaping (Player, Team) -> Void) -> some View {
-        let panels = DetailPanel.available(for: detail)
+    private func detailBody(_ detail: MatchDetail, pitch: PitchShotSummary?, openPlayer: @escaping (Player, Team) -> Void) -> some View {
+        let basePanels = DetailPanel.available(for: detail)
+        let panels = pitch == nil || basePanels.contains(.statistics) ? basePanels : basePanels + [.statistics]
         let selected = panels.contains(selectedPanel) ? selectedPanel : panels.first
         if panels.count > 1, let selected {
             Picker("比赛详情栏目", selection: Binding(get: { selected }, set: { selectedPanel = $0 })) {
@@ -75,6 +87,11 @@ struct MatchDetailView: View {
         }
         if selected == .events {
             KeyMatchEvents(detail: detail, localization: dependencies.localization)
+        }
+        if selected == .statistics, let pitch {
+            Section("射门图与预期进球") {
+                PitchShotGraphic(summary: pitch)
+            }
         }
         if let selected {
             MatchDetailSections(detail: detail, localization: dependencies.localization,
@@ -218,5 +235,54 @@ private struct KeyMatchEvents: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+
+private struct PitchShotGraphic: View {
+    let summary: PitchShotSummary
+    private let home = Color(uiColor: .systemBlue)
+    private let away = Color(uiColor: .systemOrange)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("主队 xG \(summary.homeXG.formatted(.number.precision(.fractionLength(2))))")
+                Spacer()
+                Text("客队 xG \(summary.awayXG.formatted(.number.precision(.fractionLength(2))))")
+            }
+            .font(.subheadline.monospacedDigit().weight(.semibold))
+            Canvas { context, size in
+                let field = CGRect(origin: .zero, size: size).insetBy(dx: 8, dy: 8)
+                let chalk = Color(uiColor: .secondaryLabel)
+                context.stroke(Path(field), with: .color(chalk), lineWidth: 1)
+                var center = Path()
+                center.move(to: CGPoint(x: field.midX, y: field.minY))
+                center.addLine(to: CGPoint(x: field.midX, y: field.maxY))
+                context.stroke(center, with: .color(chalk), lineWidth: 1)
+                for end in [field.minX, field.maxX - field.width * 16.5 / 105] {
+                    let box = CGRect(x: end, y: field.minY + field.height * 0.2,
+                                     width: field.width * 16.5 / 105, height: field.height * 0.6)
+                    context.stroke(Path(box), with: .color(chalk), lineWidth: 0.75)
+                }
+                for shot in summary.shots where !shot.ownGoal {
+                    let x = field.minX + CGFloat(shot.x) / 105 * field.width
+                    let y = field.minY + CGFloat(shot.y) / 68 * field.height
+                    let radius = 3 + CGFloat(shot.xg) * 5
+                    let bounds = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
+                    let color = shot.side == .home ? home : away
+                    let point = shot.side == .home ? Path(ellipseIn: bounds) : Path(bounds)
+                    if shot.goal { context.fill(point, with: .color(color)) }
+                    else { context.stroke(point, with: .color(color), lineWidth: 1.4) }
+                }
+            }
+            .aspectRatio(105.0 / 68, contentMode: .fit)
+            .accessibilityHidden(true)
+            Text("圆点主队 · 方点客队 · 实心为进球｜两队同向进攻")
+                .font(.caption)
+            Text("xG 为射门机会质量；不含乌龙球。来源：PitchAPI。")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("pitch-shot-summary")
     }
 }

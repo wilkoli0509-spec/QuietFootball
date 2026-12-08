@@ -1,0 +1,15 @@
+name = "quietfootball-pitch-enrichment"
+main = "worker.mjs"
+compatibility_date = "2026-12-08"
+
+[vars]
+PITCH_ENABLED = "false"
+PITCH_REVIEWED_MATCHES = "{}"
+
+[[durable_objects.bindings]]
+name = "PITCH_CACHE"
+class_name = "PitchCache"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PitchCache"]

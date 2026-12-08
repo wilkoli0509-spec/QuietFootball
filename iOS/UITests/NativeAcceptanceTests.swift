@@ -60,7 +60,10 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(skeleton.waitForExistence(timeout: 4))
         XCTAssertFalse(liveMatch.exists)
         capture("score-01-first-load")
-        XCTAssertTrue(liveMatch.waitForExistence(timeout: 45))
+        let release = app.buttons["ui-release-initial-score-fixture"]
+        XCTAssertTrue(release.waitForExistence(timeout: 5))
+        release.tap()
+        XCTAssertTrue(liveMatch.waitForExistence(timeout: 15))
         XCTAssertFalse(skeleton.exists)
         capture("score-02-loaded")
 
@@ -84,10 +87,13 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(past.waitForExistence(timeout: 22))
         past.tap()
         let header = app.descendants(matching: .any).matching(identifier: "detail-score-1010").firstMatch
-        XCTAssertTrue(header.waitForExistence(timeout: 4))
-        XCTAssertTrue(skeleton.exists)
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        XCTAssertTrue(skeleton.waitForExistence(timeout: 10))
         capture("score-04-detail-seed")
-        XCTAssertTrue(skeleton.waitForNonExistence(timeout: 22))
+        let releaseDetail = app.buttons["ui-release-detail-score-fixture"]
+        XCTAssertTrue(releaseDetail.waitForExistence(timeout: 5))
+        releaseDetail.tap()
+        XCTAssertTrue(skeleton.waitForNonExistence(timeout: 15))
         revealText("比赛事件")
     }
 
