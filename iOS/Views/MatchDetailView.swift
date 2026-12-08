@@ -20,6 +20,8 @@ struct MatchDetailView: View {
                 if let match = displayedMatch {
                     MatchDetailHeader(match: match, venue: model.value?.venue, localization: dependencies.localization,
                                       showResult: resultIsSafe(match))
+                    FollowMatchTeams(home: match.home, away: match.away, favorites: dependencies.favorites,
+                                     localization: dependencies.localization)
                 }
                 if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
                 if let detail {
@@ -82,3 +84,50 @@ struct MatchDetailView: View {
     }
 }
 #Preview("比赛详情") { NavigationStack { MatchDetailView(id: 2010, dependencies: .preview()) } }
+
+
+// Match details use the same persistent team list as the Following tab.
+// Keep controls outside the scoreboard's combined accessibility element.
+@MainActor
+private struct FollowMatchTeams: View {
+    let home: Team
+    let away: Team
+    @ObservedObject var favorites: FavoritesStore
+    let localization: FootballEntityLocalization
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                followButton(home)
+                followButton(away)
+            }
+            VStack(spacing: 6) {
+                followButton(home)
+                followButton(away)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .listRowBackground(Color.clear)
+    }
+
+    private func followButton(_ team: Team) -> some View {
+        let name = localization.team(team.name)
+        let followed = favorites.teamIDs.contains(team.id)
+        return Button {
+            favorites.toggle(team.id)
+        } label: {
+            Label(followed ? "已关注\(name)" : "关注\(name)",
+                  systemImage: followed ? "star.fill" : "star")
+                .font(.subheadline.weight(.medium))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.horizontal, 8)
+                .foregroundStyle(followed ? Color.accentColor : Color.primary)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("关注\(name)")
+        .accessibilityValue(followed ? "已关注" : "未关注")
+        .accessibilityAddTraits(followed ? .isSelected : [])
+        .accessibilityIdentifier("detail-follow-team-\(team.id)")
+    }
+}

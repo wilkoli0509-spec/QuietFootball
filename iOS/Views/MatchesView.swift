@@ -4,9 +4,19 @@ import FootballCore
 @MainActor
 struct MatchesView: View {
     let dependencies: AppDependencies
-    var isActive = true
-    var usesSidebarDates = false
-    var select: ((FootballDestination?) -> Void)? = nil
+    let isActive: Bool
+    let usesSidebarDates: Bool
+    let select: ((FootballDestination?) -> Void)?
+    @ObservedObject private var favorites: FavoritesStore
+
+    init(dependencies: AppDependencies, isActive: Bool = true, usesSidebarDates: Bool = false,
+         select: ((FootballDestination?) -> Void)? = nil) {
+        self.dependencies = dependencies
+        self.isActive = isActive
+        self.usesSidebarDates = usesSidebarDates
+        self.select = select
+        _favorites = ObservedObject(wrappedValue: dependencies.favorites)
+    }
     @StateObject private var model = ResourceViewModel<[FootballMatch]>()
     @State private var selectedOffset = 0
     @State private var datePage = 0
@@ -142,9 +152,17 @@ struct MatchesView: View {
             if waiting {
                 ScoreLoadingCard(title: hasUnconfirmed ? "正在更新比分" : "正在加载比赛")
             } else if !displayed.isEmpty {
+                let followed = displayed.filter { favorites.teamIDs.contains($0.home.id) || favorites.teamIDs.contains($0.away.id) }
+                let preferredIDs = Set(followed.map(\.id))
+                if !followed.isEmpty {
+                    followedCard(followed).transition(.opacity)
+                }
                 ForEach(LeagueID.allCases) { league in
-                    let group = displayed.filter { $0.leagueID == league }
-                    if !group.isEmpty { leagueCard(league, matches: group).transition(.opacity) }
+                    let allInLeague = displayed.filter { $0.leagueID == league }
+                    let remaining = allInLeague.filter { !preferredIDs.contains($0.id) }
+                    if !remaining.isEmpty || (!allInLeague.isEmpty && league.hasStandings) {
+                        leagueCard(league, matches: remaining).transition(.opacity)
+                    }
                 }
             } else if errorMessage == nil && (!hasUnconfirmed || liveOnly && !matches.isEmpty) {
                 ContentUnavailableView(liveOnly ? "暂无进行中的比赛" : "暂无比赛",
@@ -251,18 +269,47 @@ struct MatchesView: View {
             } else {
                 leagueHeading(name, hasStandings: false)
             }
-            Divider()
-            ForEach(matches) { match in
-                if match.id != matches.first?.id { Divider().padding(.horizontal, 12) }
-                FootballLink(destination: .matchSummary(match), select: select) {
-                    MatchRow(match: match, localization: dependencies.localization)
-                        .padding(.horizontal, 10)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("match-\(match.id)")
+            if !matches.isEmpty {
+                Divider()
+                fixtureRows(matches, showsLeague: false)
             }
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func followedCard(_ matches: [FootballMatch]) -> some View {
+        VStack(spacing: 0) {
+            Label("关注球队的比赛", systemImage: "star.fill")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 14)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("followed-matches-heading")
+            Divider()
+            fixtureRows(matches, showsLeague: true)
+        }
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private func fixtureRows(_ matches: [FootballMatch], showsLeague: Bool) -> some View {
+        ForEach(matches) { match in
+            if match.id != matches.first?.id { Divider().padding(.horizontal, 12) }
+            FootballLink(destination: .matchSummary(match), select: select) {
+                VStack(spacing: 0) {
+                    if showsLeague {
+                        Text(dependencies.localization.league(match.leagueID))
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 8)
+                    }
+                    MatchRow(match: match, localization: dependencies.localization)
+                }
+                .padding(.horizontal, 10)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("match-\(match.id)")
+        }
     }
 
     private func leagueHeading(_ name: String, hasStandings: Bool) -> some View {
