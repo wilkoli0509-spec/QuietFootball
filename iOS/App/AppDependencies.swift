@@ -11,9 +11,12 @@ final class AppDependencies: ObservableObject {
     var hasChinaFeed: Bool { (provider as? CompetitionFootballProvider)?.hasChinaFeed == true }
     var canRetry: Bool { isDemo && !(configuredProvider is MockFootballDataProvider) }
     let localization: FootballEntityLocalization
+    let pitchShots: PitchShotProvider?
     private(set) var favorites: FavoritesStore
     init(provider: any FootballDataProvider = MockFootballDataProvider(),
-         repository: any FavoritesRepository = UserDefaultsFavoritesRepository()) {
+         repository: any FavoritesRepository = UserDefaultsFavoritesRepository(),
+         pitchShots: PitchShotProvider? = nil) {
+        self.pitchShots = pitchShots
         configuredProvider = provider
         configuredFavorites = FavoritesStore(repository: repository)
         isDemo = provider is MockFootballDataProvider
@@ -54,7 +57,12 @@ final class AppDependencies: ObservableObject {
             china = ChinaFootballProvider(baseURL: url)
         } else { china = nil }
         let provider = CompetitionFootballProvider(europe: FootballDataOrgProvider(token: token), china: china)
-        return AppDependencies(provider: provider, repository: UserDefaultsFavoritesRepository(footballDataIDs: true))
+        let pitchAsset = NSDataAsset(name: "PitchEnrichmentURL")?.data
+        let pitchEndpoint = pitchAsset.flatMap { String(data: $0, encoding: .utf8) }
+            .flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        let pitchShots = pitchEndpoint.flatMap { PitchShotProvider(endpoint: $0) }
+        return AppDependencies(provider: provider, repository: UserDefaultsFavoritesRepository(footballDataIDs: true),
+                               pitchShots: pitchShots)
     }
     // Switch the whole session, including its favorites namespace and navigation.
     // A detail ID from a real fixture must never be looked up in the demo catalogue.
