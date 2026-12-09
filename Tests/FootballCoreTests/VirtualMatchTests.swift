@@ -64,6 +64,26 @@ final class VirtualMatchTests: XCTestCase {
         XCTAssertNil(detail.match.away.crestURL)
     }
 
+    func testProfilesResolveWithinTheFictionalFixtureWithoutExternalData() throws {
+        XCTAssertLessThan(detail.match.id, 0)
+        for lineup in detail.lineups {
+            let roster = lineup.starters + (lineup.substitutes ?? [])
+            for player in roster {
+                XCTAssertNotNil(player.position)
+                XCTAssertNotNil(player.shirtNumber)
+                XCTAssertNotNil(player.dateOfBirth)
+                XCTAssertNotNil(player.nationality)
+                XCTAssertNil(player.photoURL)
+            }
+            let events = detail.events.filter { $0.teamID == lineup.teamID }
+            for event in events {
+                for player in [event.player, event.incomingPlayer, event.assist].compactMap({ $0 }) {
+                    XCTAssertTrue(roster.contains { $0.id == player.id })
+                }
+            }
+        }
+    }
+
     func testAllNineStatisticsPreserveHomeAwayOrder() {
         XCTAssertEqual(detail.statistics.map(\.kind), [.possession, .shots, .shotsOnTarget, .corners, .fouls, .offsides, .yellowCards, .passes, .passAccuracy])
         XCTAssertEqual(detail.statistics.map(\.home), [32, 7, 3, 2, 12, 1, 1, 342, 78])
