@@ -94,6 +94,14 @@ public struct CompetitionFootballProvider: FootballDataProvider {
         return try await china.standings(for: leagueID)
     }
 
+    public func cachedTeams() async -> [Team]? {
+        async let a = europe.cachedTeams()
+        async let b = china?.cachedTeams()
+        let (primary, supplemental) = await (a, b)
+        let teams = (primary ?? []) + (supplemental ?? [])
+        return teams.isEmpty ? nil : teams
+    }
+
     public func teams() async throws -> [Team] {
         async let main = europe.teams()
         async let supplemental = try? china?.teams()

@@ -243,7 +243,21 @@ final class NativeAcceptanceTests: XCTestCase {
         returnToMatches()
         app.buttons["英超积分榜"].tap()
         XCTAssertTrue(app.staticTexts["积分榜 · 示例节选"].waitForExistence(timeout: 10))
+        let scroll = app.scrollViews["standings-scroll"]
+        let arsenal = app.buttons["standings-team-101"]
+        XCTAssertTrue(arsenal.waitForExistence(timeout: 10))
+        XCTAssertTrue(arsenal.isHittable)
+        XCTAssertTrue(arsenal.frame.maxX <= scroll.frame.maxX + 1)
+        let originalX = arsenal.frame.minX
+        arsenal.swipeLeft()
+        XCTAssertEqual(arsenal.frame.minX, originalX, accuracy: 1)
         capture("06-standings")
+        arsenal.tap()
+        XCTAssertTrue(app.staticTexts["联赛战绩"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["示例节选 · 非真实积分榜"].exists)
+        capture("06b-standings-record")
+        app.buttons["standings-record-close"].tap()
+        XCTAssertTrue(arsenal.isHittable)
     }
     func testFavoritesPersistAcrossRelaunchAndRemove() {
         launch()
@@ -262,6 +276,9 @@ final class NativeAcceptanceTests: XCTestCase {
         app.terminate()
         launch(reset: false)
         selectTab("关注")
+        let localCount = app.staticTexts["following-local-count"]
+        XCTAssertTrue(localCount.waitForExistence(timeout: 5))
+        XCTAssertEqual(localCount.label, "已关注 1 支球队")
         XCTAssertTrue(app.staticTexts["近 7 天及未来 7 天"].waitForExistence(timeout: 10))
         app.buttons["管理球队"].tap()
         XCTAssertTrue(app.buttons["favorite-team-101"].waitForExistence(timeout: 10))

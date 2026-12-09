@@ -70,23 +70,30 @@ public struct FootballDataOrgProvider: FootballDataProvider {
 
     private func matches(in interval: DateInterval, teamIDs: Set<Int>?, refresh: Bool) async throws -> [FootballMatch] {
         guard interval.duration > 0, teamIDs?.isEmpty != true else { return [] }
-        var found = [FootballMatch]()
-        for query in queries(for: interval) {
-            do {
-                let response = try await client.read(FootballDataV4.Matches.self, path: "matches", query: query, ttl: 180, refresh: refresh)
-                found += matches(response, in: interval, teamIDs: teamIDs)
-            } catch {
-                try Task.checkCancellation()
-                if interval == FootballCalendar.day(offset: 0, relativeTo: interval.start),
-                   let cached = await cachedMatches(on: interval) {
-                    return cached.filter { match in
-                        teamIDs.map { $0.contains(match.home.id) || $0.contains(match.away.id) } ?? true
+        do {
+            return try await withThrowingTaskGroup(of: [FootballMatch].self) { group in
+                // Transport can overlap; the client still spaces and caps all requests.
+                for query in queries(for: interval) {
+                    group.addTask {
+                        let response = try await client.read(FootballDataV4.Matches.self, path: "matches",
+                                                             query: query, ttl: 180, refresh: refresh)
+                        return matches(response, in: interval, teamIDs: teamIDs)
                     }
                 }
-                throw error
+                var found: [FootballMatch] = []
+                for try await rows in group { found += rows }
+                return found.sorted { ($0.kickoff, $0.id) < ($1.kickoff, $1.id) }
             }
+        } catch {
+            try Task.checkCancellation()
+            if interval == FootballCalendar.day(offset: 0, relativeTo: interval.start),
+               let cached = await cachedMatches(on: interval) {
+                return cached.filter { match in
+                    teamIDs.map { $0.contains(match.home.id) || $0.contains(match.away.id) } ?? true
+                }
+            }
+            throw error
         }
-        return found
     }
 
     public func standings(for leagueID: LeagueID) async throws -> [Standing] {
@@ -100,22 +107,44 @@ public struct FootballDataOrgProvider: FootballDataProvider {
         return tables.flatMap(\.table).compactMap { $0.standing(in: leagueID) }.sorted { $0.rank < $1.rank }
     }
 
+    public func cachedTeams() async -> [Team]? {
+        var rows: [Team] = []
+        for league in LeagueID.europeanDomesticLeagues + [.championsLeague] {
+            guard let code = league.competitionCode,
+                  let receipt = await client.cachedWithReceipt(FootballDataV4.Teams.self,
+                                                               path: "competitions/\(code)/teams"),
+                  receipt.value.competition.league == league,
+                  clock().timeIntervalSince(receipt.received) <= 7 * 86_400 else { continue }
+            rows += receipt.value.teams.compactMap { $0.team(in: league) }
+        }
+        var seen = Set<Int>()
+        let unique = rows.filter { seen.insert($0.id).inserted }
+        return unique.isEmpty ? nil : unique
+    }
+
     public func teams() async throws -> [Team] {
-        var teams = [Team]()
-        for league in LeagueID.europeanDomesticLeagues {
-            guard let code = league.competitionCode else { continue }
-            let roster = try await client.read(FootballDataV4.Teams.self,
-                path: "competitions/\(code)/teams", ttl: 86_400)
-            guard roster.competition.league == league else { throw URLError(.cannotParseResponse) }
-            teams += roster.teams.compactMap { $0.team(in: league) }
+        let leagues = LeagueID.europeanDomesticLeagues
+        return try await withThrowingTaskGroup(of: (Int, [Team]).self) { group in
+            for (index, league) in leagues.enumerated() {
+                group.addTask { (index, try await roster(for: league)) }
+            }
+            group.addTask {
+                (leagues.count, (try? await roster(for: .championsLeague)) ?? [])
+            }
+            var results: [(Int, [Team])] = []
+            for try await entry in group { results.append(entry) }
+            try Task.checkCancellation()
+            var seen = Set<Int>()
+            return results.sorted { $0.0 < $1.0 }.flatMap { $0.1 }.filter { seen.insert($0.id).inserted }
         }
-        if !Task.isCancelled, let europeanCup = try? await client.read(FootballDataV4.Teams.self,
-            path: "competitions/CL/teams", ttl: 86_400), europeanCup.competition.league == .championsLeague {
-            var seen = Set(teams.map(\.id))
-            teams += europeanCup.teams.compactMap { $0.team(in: .championsLeague) }.filter { seen.insert($0.id).inserted }
-        }
-        try Task.checkCancellation()
-        return teams
+    }
+
+    private func roster(for league: LeagueID) async throws -> [Team] {
+        guard let code = league.competitionCode else { return [] }
+        let response = try await client.read(FootballDataV4.Teams.self,
+                                             path: "competitions/\(code)/teams", ttl: 86_400)
+        guard response.competition.league == league else { throw URLError(.cannotParseResponse) }
+        return response.teams.compactMap { $0.team(in: league) }
     }
 
     public func playerProfile(_ player: Player, teamID: Int) async -> Player {

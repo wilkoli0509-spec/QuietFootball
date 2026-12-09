@@ -30,6 +30,16 @@ struct FollowingView: View {
             if dependencies.isDemo { MockNotice() }
             ScrollView {
                 VStack(spacing: 12) {
+                    if !favorites.teamIDs.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "star.fill").foregroundStyle(Color.accentColor)
+                            Text("已关注 \(favorites.teamIDs.count) 支球队").font(.subheadline.weight(.semibold))
+                                .accessibilityIdentifier("following-local-count")
+                            Spacer()
+                        }
+                        .padding(12)
+                        .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                    }
                     if !favorites.teamIDs.isEmpty, let message = model.errorMessage {
                         ErrorRow(message: message) { Task { await reload(refresh: true) } }
                     }
@@ -115,11 +125,26 @@ struct FollowingView: View {
         let readSnapshot: (() async -> [FootballMatch]?)?
         if !demo && (clear || model.value == nil) {
             readSnapshot = {
-                guard let snapshot = await FollowingDiskCache.shared.read(FollowingMatches.self, key: cacheKey,
-                                                                          maxAge: 24 * 3600) else { return nil }
-                let rows = snapshot.matches.filter { Self.belongs($0, to: ids, in: window) }
-                if rows.isEmpty && !ids.isSubset(of: snapshot.ids) { return nil }
-                return rows
+                let now = Date()
+                if let snapshot = await FollowingDiskCache.shared.read(FollowingMatches.self, key: cacheKey,
+                                                                         maxAge: 24 * 3600) {
+                    let rows = snapshot.matches.filter { Self.belongs($0, to: ids, in: window) &&
+                        !ScoreRefreshPolicy.needsResultRefresh($0, now: now) }
+                    if !rows.isEmpty { return rows }
+                }
+                // Reuse the Matches tab's real local cache for a new favorite or before
+                // Following has ever been opened. A partial snapshot never proves an empty schedule.
+                var rows: [FootballMatch] = []
+                for offset in [-1, 0, 1] {
+                    let day = FootballCalendar.day(offset: offset, relativeTo: now)
+                    if let cached = await provider.cachedMatches(on: day) {
+                        rows += cached.filter { Self.belongs($0, to: ids, in: window) &&
+                            !ScoreRefreshPolicy.needsResultRefresh($0, now: now) }
+                    }
+                }
+                var seen = Set<Int>()
+                return rows.isEmpty ? nil : rows.sorted { ($0.kickoff, $0.id) < ($1.kickoff, $1.id) }
+                    .filter { seen.insert($0.id).inserted }
             }
         } else { readSnapshot = nil }
         await model.load(clear: clear, cached: readSnapshot) {
@@ -151,6 +176,7 @@ struct TeamSelectionView: View {
         List {
             if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
             if let teams = model.value {
+                if model.isLoading { ScoreUpdateBadge(title: "正在更新球队名单") }
                 let filtered = dependencies.localization.filterTeams(teams, matching: query)
                 if filtered.isEmpty { ContentUnavailableView.search(text: query) }
                 ForEach(LeagueID.allCases) { league in
@@ -185,7 +211,13 @@ struct TeamSelectionView: View {
         let cached: (() async -> [Team]?)?
         if demo || model.value != nil { cached = nil }
         else {
-            cached = { await FollowingDiskCache.shared.read([Team].self, key: cacheKey, maxAge: 3 * 86_400) }
+            cached = {
+                if let directory = await FollowingDiskCache.shared.read([Team].self, key: cacheKey,
+                                                                        maxAge: 7 * 86_400), !directory.isEmpty {
+                    return directory
+                }
+                return await provider.cachedTeams()
+            }
         }
         await model.load(cached: cached) {
             let teams = try await provider.teams()

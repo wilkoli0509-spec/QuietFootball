@@ -8,6 +8,7 @@ public protocol FootballDataProvider: Sendable {
     func cachedMatchDetail(id: Int) async -> MatchDetail?
     func standings(for leagueID: LeagueID) async throws -> [Standing]
     func matchDetail(id: Int) async throws -> MatchDetail
+    func cachedTeams() async -> [Team]?
     func teams() async throws -> [Team]
     func playerProfile(_ player: Player, teamID: Int) async -> Player
 }
@@ -19,6 +20,7 @@ public extension FootballDataProvider {
     func refreshMatchDetail(id: Int) async throws -> MatchDetail { try await matchDetail(id: id) }
     func cachedMatches(on day: DateInterval) async -> [FootballMatch]? { nil }
     func cachedMatchDetail(id: Int) async -> MatchDetail? { nil }
+    func cachedTeams() async -> [Team]? { nil }
 }
 
 public enum FootballDataError: Error, Equatable {
