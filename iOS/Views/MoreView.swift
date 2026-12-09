@@ -13,6 +13,7 @@ struct MoreView: View {
         List {
             FootballLink(destination: .virtualMatch, select: select) {
                 Label("最终版界面预览（虚拟数据）", systemImage: "sportscourt")
+                    .accessibilityHint("打开一场虚构比赛，不会切换真实数据源。")
             }
             NavigationLink("数据来源") {
                 InfoPage(title: "数据来源", text: sourceDescription)

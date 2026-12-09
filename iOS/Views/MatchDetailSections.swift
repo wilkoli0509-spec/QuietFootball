@@ -23,6 +23,10 @@ struct VirtualMatchView: View {
     var body: some View {
         PlayerProfileHost(localization: localization, isDemo: true) { openPlayer in
             List {
+                Label("这是一场虚构比赛。真实比赛只显示数据源提供的内容。", systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("virtual-match-notice")
                 MatchDetailSections(detail: VirtualMatch.detail, localization: localization, panel: $panel, openPlayer: openPlayer)
             }
         }
