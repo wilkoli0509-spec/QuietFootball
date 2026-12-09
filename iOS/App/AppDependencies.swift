@@ -10,6 +10,16 @@ final class AppDependencies: ObservableObject {
     private(set) var provider: any FootballDataProvider
     var hasChinaFeed: Bool { (provider as? CompetitionFootballProvider)?.hasChinaFeed == true }
     var canRetry: Bool { isDemo && !(configuredProvider is MockFootballDataProvider) }
+    private var configuredFollowingCache: FollowingDiskCache = .shared
+    var followingCache: FollowingDiskCache? {
+        #if DEBUG
+        if uiFollowingFixture { return configuredFollowingCache }
+        #endif
+        return isDemo ? nil : configuredFollowingCache
+    }
+    #if DEBUG
+    private var uiFollowingFixture = false
+    #endif
     let localization: FootballEntityLocalization
     let pitchShots: PitchShotProvider?
     #if DEBUG
@@ -38,13 +48,28 @@ final class AppDependencies: ObservableObject {
             }
             let gate = ProcessInfo.processInfo.arguments.contains("--ui-score-delay") ? UIScoreFixtureGate() : nil
             let provider: any FootballDataProvider
-            if let gate {
+            let followingFixture = ProcessInfo.processInfo.arguments.contains("--ui-following-offline")
+            let table = ProcessInfo.processInfo.environment["UI_STANDINGS_SAMPLE"].flatMap {
+                try? JSONDecoder().decode([Standing].self, from: Data($0.utf8))
+            }
+            if followingFixture || table != nil {
+                provider = OfflineUIFixture(delayFollowing: followingFixture, standings: table ?? [])
+            } else if let gate {
                 provider = SlowScoreFixtureProvider(initialGate: gate)
             } else {
                 provider = MockFootballDataProvider()
             }
             let dependencies = AppDependencies(provider: provider, repository: UserDefaultsFavoritesRepository(defaults: defaults))
             // Slow test fixtures remain visibly marked demo and never poll the network.
+            if followingFixture {
+                let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ui-following-cache")
+                if ProcessInfo.processInfo.arguments.contains("--reset-ui-favorites") {
+                    try? FileManager.default.removeItem(at: directory)
+                    dependencies.favorites.toggle(101)
+                }
+                dependencies.configuredFollowingCache = FollowingDiskCache(directory: directory)
+                dependencies.uiFollowingFixture = true
+            }
             dependencies.uiScoreFixtureGate = gate
             dependencies.isDemo = true
             return dependencies
@@ -161,5 +186,43 @@ private actor SlowScoreFixtureProvider: FootballDataProvider {
     func teams() async throws -> [Team] {
         try await sample.teams()
     }
+}
+// Offline UI fixture: cold queries stall, then a manual retry succeeds. Other
+// screens stay usable. Restarting the app stalls again over the persisted cache.
+private actor OfflineUIFixture: FootballDataProvider {
+    private let sample = MockFootballDataProvider()
+    let delayFollowing: Bool
+    let table: [Standing]
+    init(delayFollowing: Bool, standings: [Standing]) {
+        self.delayFollowing = delayFollowing
+        table = standings
+    }
+    private var triedDirectory = false
+    private var triedFollowing = false
+
+    func teams() async throws -> [Team] {
+        if delayFollowing && !triedDirectory {
+            triedDirectory = true
+            try await Task.sleep(for: .seconds(45))
+            throw URLError(.timedOut)
+        }
+        return try await sample.teams()
+    }
+
+    func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
+        if delayFollowing && teamIDs != nil && !triedFollowing {
+            triedFollowing = true
+            try await Task.sleep(for: .seconds(45))
+            throw URLError(.timedOut)
+        }
+        return try await sample.matches(in: interval, teamIDs: teamIDs)
+    }
+
+    func standings(for leagueID: LeagueID) async throws -> [Standing] {
+        let rows = table.filter { $0.team.leagueID == leagueID }
+        if !rows.isEmpty { return rows }
+        return try await sample.standings(for: leagueID)
+    }
+    func matchDetail(id: Int) async throws -> MatchDetail { try await sample.matchDetail(id: id) }
 }
 #endif

@@ -125,6 +125,10 @@ public struct Standing: Identifiable, Codable, Hashable, Sendable {
     public let lost: Int
     public let goalDifference: Int
     public let points: Int
+    public var goalsFor: Int? = nil
+    public var goalsAgainst: Int? = nil
+    public var seasonLabel: String? = nil
+    public var competitionEmblem: URL? = nil
 }
 // Domain contract only in Phase 1; no transfer feed/UI is shipped yet.
 public struct ConfirmedTransfer: Identifiable, Codable, Sendable {

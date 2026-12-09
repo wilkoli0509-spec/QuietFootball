@@ -2,6 +2,7 @@
   "competition": {
     "code": "PL"
   },
+  "season": {"startDate": "2025-08-15", "endDate": "2026-05-24"},
   "standings": [
     {
       "type": "HOME",
@@ -37,6 +38,8 @@
           "draw": 1,
           "lost": 1,
           "goalDifference": 5,
+          "goalsFor": 13,
+          "goalsAgainst": 8,
           "points": 13
         }
       ]

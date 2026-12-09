@@ -104,7 +104,11 @@ public struct FootballDataOrgProvider: FootballDataProvider {
         let tables = result.standings.filter { $0.type == "TOTAL" }
         // Never flatten several historical Champions League groups into a fake overall ranking.
         if leagueID == .championsLeague && tables.count != 1 { return [] }
-        return tables.flatMap(\.table).compactMap { $0.standing(in: leagueID) }.sorted { $0.rank < $1.rank }
+        let emblem = result.competition.emblem.flatMap { URL(string: $0) }
+        let secureEmblem = emblem?.scheme?.lowercased() == "https" && emblem?.host != nil ? emblem : nil
+        return tables.flatMap(\.table).compactMap {
+            $0.standing(in: leagueID, season: result.season?.label, emblem: secureEmblem)
+        }.sorted { $0.rank < $1.rank }
     }
 
     public func cachedTeams() async -> [Team]? {

@@ -63,6 +63,9 @@ final class FootballDataOrgTests: XCTestCase {
         let stub = OfflineTransport("standings")
         let result = try await provider(stub).standings(for: .premierLeague)
         XCTAssertEqual(result.map(\.points), [13])
+        XCTAssertEqual(result.first?.goalsFor, 13)
+        XCTAssertEqual(result.first?.goalsAgainst, 8)
+        XCTAssertEqual(result.first?.seasonLabel, "2025/26")
         XCTAssertEqual(result.first?.team.id, 57)
         let requests = await stub.requests
         XCTAssertEqual(requests.first?.url?.path, "/v4/competitions/PL/standings")
