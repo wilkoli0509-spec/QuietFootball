@@ -248,15 +248,18 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(arsenal.waitForExistence(timeout: 10))
         XCTAssertTrue(arsenal.isHittable)
         XCTAssertTrue(arsenal.frame.maxX <= scroll.frame.maxX + 1)
-        let originalX = arsenal.frame.minX
-        arsenal.swipeLeft()
-        XCTAssertEqual(arsenal.frame.minX, originalX, accuracy: 1)
         capture("06-standings")
+        let originalX = arsenal.frame.minX
+        let closeRecord = app.buttons["standings-record-close"]
+        arsenal.swipeLeft()
+        XCTAssertFalse(closeRecord.exists, "横划不应打开球队战绩")
+        XCTAssertTrue(arsenal.isHittable)
+        XCTAssertEqual(arsenal.frame.minX, originalX, accuracy: 1)
         arsenal.tap()
         XCTAssertTrue(app.staticTexts["联赛战绩"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["示例节选 · 非真实积分榜"].exists)
         capture("06b-standings-record")
-        app.buttons["standings-record-close"].tap()
+        closeRecord.tap()
         XCTAssertTrue(arsenal.isHittable)
     }
     func testFavoritesPersistAcrossRelaunchAndRemove() {
