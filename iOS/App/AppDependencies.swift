@@ -12,14 +12,8 @@ final class AppDependencies: ObservableObject {
     var canRetry: Bool { isDemo && !(configuredProvider is MockFootballDataProvider) }
     private var configuredFollowingCache: FollowingDiskCache = .shared
     var followingCache: FollowingDiskCache? {
-        #if DEBUG
-        if uiFollowingFixture { return configuredFollowingCache }
-        #endif
         return isDemo ? nil : configuredFollowingCache
     }
-    #if DEBUG
-    private var uiFollowingFixture = false
-    #endif
     let localization: FootballEntityLocalization
     let pitchShots: PitchShotProvider?
     #if DEBUG
@@ -49,29 +43,29 @@ final class AppDependencies: ObservableObject {
             let gate = ProcessInfo.processInfo.arguments.contains("--ui-score-delay") ? UIScoreFixtureGate() : nil
             let provider: any FootballDataProvider
             let followingFixture = ProcessInfo.processInfo.arguments.contains("--ui-following-offline")
-            let table = ProcessInfo.processInfo.environment["UI_STANDINGS_SAMPLE"].flatMap {
-                try? JSONDecoder().decode([Standing].self, from: Data($0.utf8))
+            let diagnostic = ProcessInfo.processInfo.environment["UI_DIAGNOSTIC_SAMPLE"].flatMap {
+                try? JSONDecoder().decode(OfflineUIFixture.Sample.self, from: Data($0.utf8))
             }
-            if followingFixture || table != nil {
-                provider = OfflineUIFixture(delayFollowing: followingFixture, standings: table ?? [])
+            if let diagnostic {
+                provider = OfflineUIFixture(delayFollowing: followingFixture, sample: diagnostic)
             } else if let gate {
                 provider = SlowScoreFixtureProvider(initialGate: gate)
             } else {
                 provider = MockFootballDataProvider()
             }
-            let dependencies = AppDependencies(provider: provider, repository: UserDefaultsFavoritesRepository(defaults: defaults))
-            // Slow test fixtures remain visibly marked demo and never poll the network.
+            let repository = UserDefaultsFavoritesRepository(defaults: defaults, footballDataIDs: diagnostic != nil)
+            let dependencies = AppDependencies(provider: provider, repository: repository)
+            // Isolate fixture favorites and disk cache from both the device user and other tests.
             if followingFixture {
                 let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ui-following-cache")
                 if ProcessInfo.processInfo.arguments.contains("--reset-ui-favorites") {
                     try? FileManager.default.removeItem(at: directory)
-                    dependencies.favorites.toggle(101)
+                    if let diagnostic { dependencies.favorites.toggle(diagnostic.detail.match.home.id) }
                 }
                 dependencies.configuredFollowingCache = FollowingDiskCache(directory: directory)
-                dependencies.uiFollowingFixture = true
             }
             dependencies.uiScoreFixtureGate = gate
-            dependencies.isDemo = true
+            dependencies.isDemo = diagnostic == nil
             return dependencies
         }
         #endif
@@ -187,42 +181,52 @@ private actor SlowScoreFixtureProvider: FootballDataProvider {
         try await sample.teams()
     }
 }
-// Offline UI fixture: cold queries stall, then a manual retry succeeds. Other
-// screens stay usable. Restarting the app stalls again over the persisted cache.
+// Synthetic transport data with provider IDs. No token or network is used.
 private actor OfflineUIFixture: FootballDataProvider {
-    private let sample = MockFootballDataProvider()
-    let delayFollowing: Bool
-    let table: [Standing]
-    init(delayFollowing: Bool, standings: [Standing]) {
-        self.delayFollowing = delayFollowing
-        table = standings
+    struct Sample: Decodable, Sendable {
+        let detail: MatchDetail
+        let standings: [Standing]
     }
-    private var triedDirectory = false
-    private var triedFollowing = false
+
+    private let sample: Sample
+    private let delayFollowing: Bool
+    private var directoryAttempts = 0
+    private var followingAttempts = 0
+
+    init(delayFollowing: Bool, sample: Sample) {
+        self.delayFollowing = delayFollowing
+        self.sample = sample
+    }
+
+    private func simulateNetwork(attempt: Int) async throws {
+        guard delayFollowing else { return }
+        if attempt == 1 { try await Task.sleep(for: .seconds(60)) }
+        if attempt <= 2 { throw URLError(.notConnectedToInternet) }
+    }
 
     func teams() async throws -> [Team] {
-        if delayFollowing && !triedDirectory {
-            triedDirectory = true
-            try await Task.sleep(for: .seconds(45))
-            throw URLError(.timedOut)
-        }
-        return try await sample.teams()
+        directoryAttempts += 1
+        try await simulateNetwork(attempt: directoryAttempts)
+        return sample.standings.map(\.team)
     }
 
     func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
-        if delayFollowing && teamIDs != nil && !triedFollowing {
-            triedFollowing = true
-            try await Task.sleep(for: .seconds(45))
-            throw URLError(.timedOut)
+        let match = sample.detail.match
+        if let teamIDs {
+            followingAttempts += 1
+            try await simulateNetwork(attempt: followingAttempts)
+            guard teamIDs.contains(match.home.id) || teamIDs.contains(match.away.id) else { return [] }
         }
-        return try await sample.matches(in: interval, teamIDs: teamIDs)
+        return interval.contains(match.kickoff) ? [match] : []
     }
 
     func standings(for leagueID: LeagueID) async throws -> [Standing] {
-        let rows = table.filter { $0.team.leagueID == leagueID }
-        if !rows.isEmpty { return rows }
-        return try await sample.standings(for: leagueID)
+        sample.standings.filter { $0.team.leagueID == leagueID }
     }
-    func matchDetail(id: Int) async throws -> MatchDetail { try await sample.matchDetail(id: id) }
+
+    func matchDetail(id: Int) async throws -> MatchDetail {
+        guard id == sample.detail.match.id else { throw FootballDataError.matchNotFound(id) }
+        return sample.detail
+    }
 }
 #endif

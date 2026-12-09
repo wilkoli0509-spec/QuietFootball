@@ -5,7 +5,7 @@ import XCTest
 final class NativeAcceptanceTests: XCTestCase {
     private var app: XCUIApplication!
     private func launch(dark: Bool = false, reset: Bool = true, slowScores: Bool = false,
-                        followingOffline: Bool = false, standingsSample: String? = nil) {
+                        followingOffline: Bool = false, diagnosticSample: String? = nil) {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["--ui-testing", dark ? "--ui-dark" : "--ui-light",
@@ -13,7 +13,7 @@ final class NativeAcceptanceTests: XCTestCase {
         if reset { app.launchArguments.append("--reset-ui-favorites") }
         if slowScores { app.launchArguments.append("--ui-score-delay") }
         if followingOffline { app.launchArguments.append("--ui-following-offline") }
-        app.launchEnvironment["UI_STANDINGS_SAMPLE"] = standingsSample
+        app.launchEnvironment["UI_DIAGNOSTIC_SAMPLE"] = diagnosticSample
         app.launch()
         XCTAssertTrue(app.buttons["今天"].waitForExistence(timeout: 15))
     }
@@ -271,19 +271,42 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(scroll.staticTexts["进:失"].exists)
     }
 
-    func testLaLigaDoubleDigitRanksStayInViewDuringHorizontalDrag() throws {
-        // A labelled, offline excerpt exercises long names and two-digit ranks.
-        let clubs = ["皇家马德里", "巴塞罗那", "马德里竞技"]
-        let table: [[String: Any]] = clubs.enumerated().map { index, name in
-            let rank = 10 + index
-            let id = 201 + index
-            return ["rank": rank, "team": ["id": id, "leagueID": 2,
-                    "name": ["id": id, "officialName": name, "zhHansName": name]],
-                    "played": 20, "won": 8, "drawn": 4, "lost": 8, "points": 28,
-                    "goalsFor": 32 - index, "goalsAgainst": 29, "goalDifference": 3 - index]
+    // Render small original shield marks in memory so AsyncImage can be exercised offline.
+    private func diagnosticSample() throws -> String {
+        let clubs = [(86, "Real Madrid", "皇家马德里", UIColor.systemIndigo),
+                     (81, "Barcelona", "巴塞罗那", UIColor.systemRed),
+                     (78, "Atlético Madrid", "马德里竞技", UIColor.systemGreen)]
+        let teams: [[String: Any]] = try clubs.map { id, english, chinese, color in
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in
+                let shield = UIBezierPath()
+                shield.move(to: CGPoint(x: 2, y: 2))
+                for point in [CGPoint(x: 20, y: 2), CGPoint(x: 19, y: 14),
+                              CGPoint(x: 11, y: 21), CGPoint(x: 3, y: 14)] { shield.addLine(to: point) }
+                shield.close()
+                color.setFill()
+                shield.fill()
+                UIColor.white.setFill()
+                UIBezierPath(rect: CGRect(x: 9, y: 5, width: 4, height: 9)).fill()
+            }
+            let png = try XCTUnwrap(image.pngData())
+            return ["id": id, "leagueID": 2, "crestURL": "data:image/png;base64," + png.base64EncodedString(),
+                    "name": ["id": id, "officialName": english, "zhHansName": chinese]]
         }
-        let data = try JSONSerialization.data(withJSONObject: table)
-        launch(standingsSample: String(decoding: data, as: UTF8.self))
+        let table: [[String: Any]] = teams.enumerated().map { index, team in
+            ["rank": 10 + index, "team": team, "played": 20, "won": 8, "drawn": 4, "lost": 8,
+             "points": 28, "goalsFor": 32 - index, "goalsAgainst": 29, "goalDifference": 3 - index]
+        }
+        let now = Date().timeIntervalSinceReferenceDate
+        let match: [String: Any] = ["id": 900057, "leagueID": 2, "home": teams[0], "away": teams[1],
+                                    "kickoff": now, "status": "finished", "score": ["home": 2, "away": 1],
+                                    "updatedAt": now]
+        let payload: [String: Any] = ["standings": table, "detail": ["match": match, "statistics": [],
+                                                                     "lineups": [], "events": []]]
+        return String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+    }
+
+    func testLaLigaDoubleDigitRanksStayInViewDuringHorizontalDrag() throws {
+        launch(diagnosticSample: try diagnosticSample())
         let link = app.buttons["西甲积分榜"]
         for _ in 0..<5 where !link.isHittable {
             let list = app.buttons["英超积分榜"]
@@ -292,46 +315,65 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(link.isHittable)
         link.tap()
         let scroll = app.scrollViews["standings-scroll"]
-        for (index, name) in clubs.enumerated() {
-            let row = scroll.descendants(matching: .any).matching(identifier: "standings-team-\(201 + index)").firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 5))
-            XCTAssertEqual(row.label, "第\(10 + index)名，\(name)")
-            let before = row.frame
-            row.swipeLeft()
-            XCTAssertEqual(row.frame.minX, before.minX, accuracy: 1)
-            XCTAssertGreaterThanOrEqual(row.frame.minX, scroll.frame.minX - 1)
-            XCTAssertLessThanOrEqual(row.frame.maxX, scroll.frame.maxX + 1)
+        XCTAssertTrue(scroll.staticTexts["总排名"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["演示数据 · 非真实赛况 · 北京时间"].exists)
+        let rows = [86, 81, 78].map { id in
+            scroll.descendants(matching: .any).matching(identifier: "standings-team-\(id)").firstMatch
         }
-        capture("standings-laliga-ranks-10-12")
+        let names = ["皇家马德里", "巴塞罗那", "马德里竞技"]
+        let bounds = rows.map(\.frame)
+        func checkRows() {
+            for (index, row) in rows.enumerated() {
+                XCTAssertTrue(row.isHittable)
+                XCTAssertEqual(row.label, "第\(10 + index)名，\(names[index])")
+                XCTAssertEqual(row.value as? String, "20场，8胜，4平，8负，进\(32-index)球，失29球，净胜+\(3-index)，28分")
+                XCTAssertEqual(row.frame.minX, bounds[index].minX, accuracy: 1)
+                XCTAssertGreaterThanOrEqual(row.frame.minX, scroll.frame.minX - 1)
+                XCTAssertLessThanOrEqual(row.frame.maxX, scroll.frame.maxX + 1)
+            }
+        }
+        checkRows()
+        capture("standings-laliga-before")
+        rows[1].swipeLeft()
+        checkRows()
+        capture("standings-laliga-after")
     }
 
-    func testColdFollowingAndDirectoryOfferRetryAndRestoreClickableDiskCache() {
-        launch(followingOffline: true)
+    func testColdFollowingAndDirectoryOfferRetryAndRestoreClickableDiskCache() throws {
+        let sample = try diagnosticSample()
+        launch(followingOffline: true, diagnosticSample: sample)
         selectTab("关注")
         let manage = app.buttons["following-manage-local"]
-        let retry = app.buttons["重试"]
+        let fixtureID = "following-match-900057"
+        let teamID = "favorite-team-86"
+        func recover(_ name: String, absent element: XCUIElement) {
+            XCTAssertTrue(app.staticTexts["等待数据源超时，请重试"].waitForExistence(timeout: 20))
+            XCTAssertFalse(element.exists)
+            capture(name + "-timeout")
+            app.buttons["重试"].tap()
+            XCTAssertTrue(app.staticTexts["暂时无法加载，请重试"].waitForExistence(timeout: 5))
+            XCTAssertFalse(element.exists)
+            capture(name + "-failure")
+            app.buttons["重试"].tap()
+            XCTAssertTrue(element.waitForExistence(timeout: 5))
+            capture(name + "-recovered")
+        }
         XCTAssertTrue(manage.waitForExistence(timeout: 5))
-        XCTAssertTrue(retry.waitForExistence(timeout: 20))
-        capture("following-cold-retry")
-        retry.tap()
-        let schedules = app.staticTexts["近 7 天及未来 7 天"]
-        XCTAssertTrue(schedules.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["演示数据 · 非真实赛况 · 北京时间"].exists)
+        recover("following-cold", absent: app.buttons[fixtureID])
         manage.tap()
         XCTAssertTrue(app.navigationBars["管理球队"].waitForExistence(timeout: 5))
-        XCTAssertTrue(retry.waitForExistence(timeout: 20))
-        capture("directory-cold-retry")
-        retry.tap()
-        XCTAssertTrue(app.buttons["favorite-team-101"].waitForExistence(timeout: 5))
+        recover("directory-cold", absent: app.buttons[teamID])
         app.terminate()
 
-        launch(reset: false, followingOffline: true)
+        launch(reset: false, followingOffline: true, diagnosticSample: sample)
         selectTab("关注")
-        XCTAssertTrue(app.staticTexts["近 7 天及未来 7 天"].waitForExistence(timeout: 5))
-        let fixture = app.buttons["following-match-1010"]
+        let fixture = app.buttons[fixtureID]
+        XCTAssertTrue(fixture.waitForExistence(timeout: 5))
         XCTAssertTrue(fixture.isHittable)
         capture("following-warm-relaunch")
         app.buttons["following-manage-local"].tap()
-        let team = app.buttons["favorite-team-101"]
+        let team = app.buttons[teamID]
         XCTAssertTrue(team.waitForExistence(timeout: 5))
         XCTAssertEqual(team.value as? String, "已关注")
         team.tap()
