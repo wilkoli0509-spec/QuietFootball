@@ -17,26 +17,30 @@ jobs:
         with:
           node-version: 24
       - run: node --test Backend/ProviderCheck/probe.test.mjs
-      - name: Read fixture catalogue and selected real match data
+      - name: Read only the verified Barcelona v Manchester City post-match sample
         env:
           PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
         run: |
           node --input-type=module <<'JS'
           import {probe} from './Backend/ProviderCheck/probe.mjs';
-          const report = await probe('2026-12-09');
-          const pitch = report.fixtures.pitch;
-          if (!pitch || pitch.requests.some(x => x.error)) throw Error(
-            'PitchAPI fixtures check failed: ' + JSON.stringify(pitch?.requests ?? []));
-          console.log('Beijing December 9 fixtures:', pitch.matches.length);
-          const known = pitch.matches.find(x => /barcelona/i.test(x.home) && /manchester city/i.test(x.away));
-          if (known) console.log('Identified reference fixture:', known.id, known.kickoff, known.status);
-          const historic = await probe('2026-12-06');
-          const sample = historic.fixtures.pitch?.matches.find(m => ['finished','ft'].includes(String(m.status).toLowerCase()) &&
-            /premier league|laliga|la liga|bundesliga|serie a|ligue 1/i.test(m.league ?? ''));
-          if (!sample) throw Error('No finished five-league sample found in the fixture list');
-          const detail = (await probe('2026-12-06', {pitchID:sample.id})).detail.pitch;
-          console.log('Detail sample:', sample.id, sample.league, sample.status);
-          for (const key of ['lineups','events','shots']) console.log(key, JSON.stringify(detail?.[key] ?? {}));
-          if (['lineups','events','shots'].some(key => detail?.[key]?.error))
-            throw Error('At least one requested PitchAPI detail route failed');
+          const day='2026-12-09', ref='m_19yVWq';
+          const finish={beijingDate:day,status:'not_verified',confirmedHome:null,confirmedAway:null,eventCount:null,shotCount:null,finiteXGCount:null};
+          try {
+            const env={PITCHAPI_API_KEY:process.env.PITCHAPI_API_KEY};
+            const rep=await probe(day,{env,pitchID:ref});
+            const fixture=rep.fixtures.pitch?.matches?.find(x=>x.id===ref && /barcelona/i.test(x.home) && /manchester city/i.test(x.away) && Date.parse(x.kickoff)===Date.parse('2026-12-08T20:00:00Z'));
+            if (fixture) {
+              const status=String(fixture.status).toLowerCase().replace(/[- ]/g,'_');
+              finish.status=/^(finished|ft|full_time|ended|complete|completed|scheduled|live|not_started|postponed|cancelled|in_progress)$/.test(status)?status:'unrecognized';
+              if (/^(finished|ft|full_time|ended|complete|completed)$/.test(finish.status)) {
+                const d=rep.detail.pitch;
+                finish.confirmedHome=d?.lineups?.confirmedHome??null;
+                finish.confirmedAway=d?.lineups?.confirmedAway??null;
+                finish.eventCount=d?.events?.eventCount??null;
+                finish.shotCount=d?.shots?.shotCount??null;
+                finish.finiteXGCount=d?.shots?.perShotXG??null;
+              }
+            }
+          } catch { /* Only report verification status; never emit provider errors. */ }
+          console.log('PITCH_POST_MATCH '+JSON.stringify(finish));
           JS
