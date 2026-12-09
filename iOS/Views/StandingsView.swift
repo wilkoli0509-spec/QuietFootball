@@ -68,7 +68,7 @@ struct StandingsView: View {
                     .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StandingsTapStyle())
                 .accessibilityLabel(teamName(row))
                 .accessibilityValue("第\(row.rank)名，赛\(row.played)场，净胜球\(row.goalDifference)，\(row.points)分")
                 .accessibilityHint("查看胜平负")
@@ -171,6 +171,18 @@ struct StandingsView: View {
 
     private func reload(clear: Bool = false) async {
         await model.load(clear: clear) { try await dependencies.provider.standings(for: leagueID) }
+    }
+}
+
+// A genuine tap should open records. The default plain Button can also fire
+// when an iOS horizontal drag starts and ends within this full-width row.
+@MainActor
+private struct StandingsTapStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onTapGesture { configuration.trigger() }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { configuration.trigger() }
     }
 }
 
