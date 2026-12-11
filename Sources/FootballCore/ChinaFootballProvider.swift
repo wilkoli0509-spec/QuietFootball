@@ -52,8 +52,9 @@ public struct ChinaFootballProvider: FootballDataProvider {
     public func standings(for leagueID: LeagueID) async throws -> [Standing] {
         guard leagueID == .chineseSuperLeague else { return [] }
         let result = try await relay.read(ChinaTable.self, path: "standings", query: [:])
-        return result.response.flatMap { $0.league.standings.flatMap { $0 } }
-            .compactMap(\.domain).sorted { $0.rank < $1.rank }
+        return result.response.flatMap { table in
+            table.league.standings.flatMap { $0 }.compactMap { $0.standing(season: table.league.season) }
+        }.sorted { $0.rank < $1.rank }
     }
 
     public func teams() async throws -> [Team] {
@@ -173,11 +174,14 @@ private final class ChinaRelayNoRedirects: NSObject, URLSessionTaskDelegate {
 
 private struct ChinaSide: Decodable, Sendable {
     let id: Int?
-    let name: String?
+    let name, logo: String?
     func domain(_ league: LeagueID) -> Team? {
         guard let id, let name, let key = ChinaFootballProvider.namespaced(id), !name.isEmpty else { return nil }
-        return Team(id: key, leagueID: league, name: FootballEntityName(id: key, officialName: name,
-                                                                           zhHansName: ChineseClubName.resolve(name), shortName: name))
+        let url = logo.flatMap { URL(string: $0) }
+        return Team(id: key, leagueID: league,
+                    name: FootballEntityName(id: key, officialName: name,
+                                             zhHansName: ChineseClubName.resolve(name), shortName: name),
+                    crestURL: url?.scheme?.lowercased() == "https" && url?.host != nil ? url : nil)
     }
 }
 
@@ -288,16 +292,25 @@ private struct ChinaFixture: Decodable, Sendable {
 }
 
 private struct ChinaTable: Decodable, Sendable {
-    struct League: Decodable, Sendable { let standings: [[Row]] }
+    struct League: Decodable, Sendable {
+        let season: Int?
+        let standings: [[Row]]
+    }
     struct Row: Decodable, Sendable {
-        struct Record: Decodable, Sendable { let played, win, draw, lose: Int }
+        struct Record: Decodable, Sendable {
+            struct Goals: Decodable, Sendable { let `for`, against: Int? }
+            let played, win, draw, lose: Int
+            let goals: Goals?
+        }
         let rank, points, goalsDiff: Int
         let team: ChinaSide
         let all: Record
-        var domain: Standing? {
+        func standing(season: Int?) -> Standing? {
             guard let side = team.domain(.chineseSuperLeague) else { return nil }
             return Standing(rank: rank, team: side, played: all.played, won: all.win,
-                            drawn: all.draw, lost: all.lose, goalDifference: goalsDiff, points: points)
+                            drawn: all.draw, lost: all.lose, goalDifference: goalsDiff, points: points,
+                            goalsFor: all.goals?.for, goalsAgainst: all.goals?.against,
+                            seasonLabel: season.map { String($0) })
         }
     }
     let league: League

@@ -66,7 +66,7 @@ struct MatchesView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .refreshable { await reload() }
         }
-        .navigationTitle("比赛")
+        .navigationTitle("比分")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showCalendar) { matchCalendar }
         .onAppear { isVisible = true }
@@ -74,7 +74,9 @@ struct MatchesView: View {
         .onChange(of: selectedCompetition) { select?(nil) }
         .task(id: taskKey) {
             guard isActive, isVisible, scenePhase == .active, !selectedSourceMissing else { return }
-            await reload(refresh: selectedOffset <= 0)
+            // Recent dates share one cacheable window. Older dates still recheck
+            // a source that might have missed full time at the last visit.
+            await reload(refresh: selectedOffset < -1)
             guard !dependencies.isDemo else { return }
             while !Task.isCancelled {
                 let now = Date()
@@ -175,7 +177,7 @@ struct MatchesView: View {
                 ForEach(LeagueID.allCases) { league in
                     let allInLeague = displayed.filter { $0.leagueID == league }
                     let remaining = allInLeague.filter { !preferredIDs.contains($0.id) }
-                    if !remaining.isEmpty || (!allInLeague.isEmpty && league.hasStandings) {
+                    if !remaining.isEmpty {
                         leagueCard(league, matches: remaining).transition(.opacity)
                     }
                 }
@@ -319,15 +321,7 @@ struct MatchesView: View {
     private func leagueCard(_ league: LeagueID, matches: [FootballMatch]) -> some View {
         let name = dependencies.localization.league(league)
         return VStack(spacing: 0) {
-            if league.hasStandings {
-                FootballLink(destination: .standings(league), select: select) {
-                    leagueHeading(name, hasStandings: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(name)积分榜")
-            } else {
-                leagueHeading(name, hasStandings: false)
-            }
+            leagueHeading(name)
             if !matches.isEmpty {
                 Divider()
                 fixtureRows(matches, showsLeague: false)
@@ -371,14 +365,10 @@ struct MatchesView: View {
         }
     }
 
-    private func leagueHeading(_ name: String, hasStandings: Bool) -> some View {
+    private func leagueHeading(_ name: String) -> some View {
         HStack(spacing: 4) {
             Text(name).font(.headline.bold()).foregroundStyle(.primary)
             Spacer()
-            if hasStandings {
-                Text("积分榜").font(.caption).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            }
         }
         .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
     }
@@ -399,8 +389,13 @@ struct MatchesView: View {
                 return cached?.filter { competition == nil || $0.leagueID == competition }
             }
         } else { loadCache = nil }
-        await model.load(clear: clear, cached: loadCache) {
+        let anchor = dayAnchor
+        let useNearbyWindow = showCache && !refresh && (-1...1).contains(selectedOffset)
+        await model.load(clear: clear, cached: loadCache, retryAfter: .seconds(8)) {
             if let combined = provider as? CompetitionFootballProvider {
+                if useNearbyWindow {
+                    return try await combined.browseMatchDay(interval, relativeTo: anchor, competition: competition)
+                }
                 return try await combined.query(in: interval, competition: competition, fresh: refresh)
             }
             let matches: [FootballMatch]

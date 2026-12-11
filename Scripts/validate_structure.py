@@ -59,7 +59,9 @@ assert all(token not in production_swift for token in ['api-sports.io', 'api-foo
 assert '.iOS(.v17)' in (root/'Package.swift').read_text()
 assert all_swift.count('#Preview(')==6
 shell=(root/'iOS/Views/AppShell.swift').read_text()
-assert shell.count('.tabItem')==3
+phone_tabs = re.findall(r'\.tabItem\s*\{\s*Label\("([^"]+)"[^}]+\}\s*\.tag\(Page\.(\w+)\)', shell)
+assert phone_tabs == [('比分', 'scores'), ('关注球队', 'following'), ('积分榜', 'standings'), ('更多', 'more')], phone_tabs
+assert shell.count('.tabItem') == len(phone_tabs)
 assert [obj for obj in objects.values() if obj['isa']=='PBXNativeTarget'].__len__()==3
 core=(root/'Sources/FootballCore/Models.swift').read_text()
 assert 'case premierLeague = 1, laLiga, bundesliga, serieA, ligue1' in core
@@ -67,5 +69,5 @@ assert 'case championsLeague = 6, chineseSuperLeague, chineseFACup' in core
 assert 'Asia/Shanghai' in (root/'Sources/FootballCore/FootballDataProvider.swift').read_text()
 tests=sum(len(re.findall(r'func test\w+\(', p.read_text())) for p in root.rglob('*Tests.swift'))
 assert tests>=17, tests
-print(f'PASS: PBX/Scheme references; {len(actual)} iOS sources; local Swift package; 3 Tabs; 8 competitions; no direct API-Football connection in production Swift; 6 Preview declarations; {tests} test declarations.')
+print(f'PASS: PBX/Scheme references; {len(actual)} iOS sources; local Swift package; 4 top-level tabs; 8 competitions; no direct API-Football connection in production Swift; 6 Preview declarations; {tests} test declarations.')
 print('NOT VERIFIED: Swift compilation, XCTest execution, Preview rendering, simulator behavior.')

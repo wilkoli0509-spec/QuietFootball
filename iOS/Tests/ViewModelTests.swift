@@ -16,6 +16,44 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.value, 17)
         XCTAssertNil(model.errorMessage)
     }
+    func testSlowRefreshOffersRetryAndCannotReplaceSuccessfulRetry() async {
+        let model = ResourceViewModel<Int>()
+        var previous: CheckedContinuation<Int, Never>?
+        let slow = Task {
+            await model.load(cached: { 7 }, retryAfter: .zero) {
+                await withCheckedContinuation { previous = $0 }
+            }
+        }
+        while previous == nil || model.errorMessage == nil { await Task.yield() }
+        XCTAssertFalse(model.isLoading)
+        XCTAssertEqual(model.value, 7)
+        await model.load { 9 }
+        previous?.resume(returning: 3)
+        await slow.value
+        XCTAssertEqual(model.value, 9)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testUncachedSlowDateStopsLoadingAndKeepsNewerSelection() async {
+        let model = ResourceViewModel<Int>()
+        var oldResponse: CheckedContinuation<Int, Never>?
+        let request = Task {
+            await model.load(clear: true, cached: { nil }, retryAfter: .zero) {
+                await withCheckedContinuation { oldResponse = $0 }
+            }
+        }
+        while oldResponse == nil || model.errorMessage == nil { await Task.yield() }
+        XCTAssertNil(model.value)
+        XCTAssertFalse(model.isLoading)
+        XCTAssertNotNil(model.errorMessage)
+
+        await model.load(clear: true, cached: { 2 }) { 3 }
+        oldResponse?.resume(returning: 1)
+        await request.value
+        XCTAssertEqual(model.value, 3)
+        XCTAssertNil(model.errorMessage)
+    }
+
     func testCancelledRequestDoesNotPublishError() async {
         let model = ResourceViewModel<Int>()
         await model.load { throw CancellationError() }
