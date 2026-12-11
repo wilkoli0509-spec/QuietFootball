@@ -50,14 +50,38 @@ public struct FootballDataOrgProvider: FootballDataProvider {
                          end: FootballCalendar.day(offset: offset + 1, relativeTo: day.start).end)
         }
         for competitions in [LeagueID.footballDataCompetitions, LeagueID.europeanDomesticLeagues] {
+            var newest: (value: FootballDataV4.Matches, received: Date)?
             for window in windows {
                 guard let query = queries(for: window, competitions: competitions).first else { continue }
-                if let snapshot = await client.cached(FootballDataV4.Matches.self, path: "matches", query: query) {
-                    return matches(snapshot, in: day, teamIDs: nil)
+                if let snapshot = await client.cachedWithReceipt(FootballDataV4.Matches.self, path: "matches", query: query),
+                   newest.map({ $0.received < snapshot.received }) ?? true {
+                    newest = snapshot
                 }
             }
+            if let newest { return matches(newest.value, in: day, teamIDs: nil) }
         }
         return nil
+    }
+
+    // One normal read warms yesterday/today/tomorrow. The existing client limit,
+    // disk store and same-URL coalescing also apply to this bounded window.
+    public func browseMatchDay(_ day: DateInterval, relativeTo now: Date) async throws -> [FootballMatch] {
+        let window = FootballCalendar.nearbyMatchDays(relativeTo: now)
+        guard day.start >= window.start, day.end <= window.end else {
+            return try await matches(in: day, teamIDs: nil)
+        }
+        do {
+            let rows = try await matches(in: window, teamIDs: nil)
+            // A pull-to-refresh or live poll may have written a newer exact-day
+            // snapshot while the shared window is still warm. Do not roll it back.
+            let latest = await cachedMatches(on: day)
+            try Task.checkCancellation()
+            return latest ?? rows.filter { $0.kickoff >= day.start && $0.kickoff < day.end }
+        } catch {
+            try Task.checkCancellation()
+            if let snapshot = await cachedMatches(on: day) { return snapshot }
+            throw error
+        }
     }
 
     public func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {

@@ -23,6 +23,8 @@ final class NativeAcceptanceTests: XCTestCase {
             app.segmentedControls["sidebar-tabs"].buttons[name].tap()
             return
         }
+        let button = app.tabBars.buttons[name]
+        if button.exists { button.tap(); return }
         let target = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
         if !target.exists {
             print(app.debugDescription)
@@ -32,7 +34,7 @@ final class NativeAcceptanceTests: XCTestCase {
     private func returnToMatches() {
         if app.buttons["今天"].exists && app.buttons["今天"].isHittable { return }
         let systemBack = app.buttons.matching(NSPredicate(
-            format: "identifier == 'BackButton' OR label IN %@", ["返回", "Back", "比赛"]
+            format: "identifier == 'BackButton' OR label IN %@", ["返回", "Back", "比分"]
         )).allElementsBoundByIndex.first { $0.isHittable }
         if let systemBack {
             systemBack.tap()
@@ -77,6 +79,8 @@ final class NativeAcceptanceTests: XCTestCase {
         app.activate()
         let refresh = app.descendants(matching: .any).matching(identifier: "score-refresh-in-place").firstMatch
         XCTAssertTrue(refresh.waitForExistence(timeout: 4))
+        XCTAssertEqual(refresh.label, "更新中")
+        XCTAssertEqual(refresh.descendants(matching: .progressIndicator).count, 0)
         XCTAssertTrue(liveMatch.exists)
         XCTAssertFalse(skeleton.exists)
         capture("score-03-foreground-refresh")
@@ -118,9 +122,9 @@ final class NativeAcceptanceTests: XCTestCase {
         capture("follow-01-matches-prioritized")
 
         // The shortcut shares the existing on-device favorites store.
-        selectTab("关注")
+        selectTab("关注球队")
         XCTAssertTrue(app.staticTexts["近 7 天及未来 7 天"].waitForExistence(timeout: 10))
-        selectTab("比赛")
+        selectTab("比分")
         // On iPhone the tab keeps its navigation stack; on iPad selection is reset.
         if !follow.exists {
             XCTAssertTrue(match.waitForExistence(timeout: 10))
@@ -244,7 +248,8 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["首发阵容"].exists)
         capture("matchday-03-statistics")
         returnToMatches()
-        app.buttons["英超积分榜"].tap()
+        XCTAssertFalse(app.buttons["英超积分榜"].exists)
+        selectTab("积分榜")
         XCTAssertTrue(app.staticTexts["总排名 · 示例节选"].waitForExistence(timeout: 10))
         let scroll = app.scrollViews["standings-scroll"]
         let arsenal = scroll.descendants(matching: .any).matching(identifier: "standings-team-101").firstMatch
@@ -307,13 +312,15 @@ final class NativeAcceptanceTests: XCTestCase {
 
     func testLaLigaDoubleDigitRanksStayInViewDuringHorizontalDrag() throws {
         launch(diagnosticSample: try diagnosticSample())
-        let link = app.buttons["西甲积分榜"]
-        for _ in 0..<5 where !link.isHittable {
-            let list = app.buttons["英超积分榜"]
-            if list.isHittable { list.swipeUp() } else { app.swipeUp() }
-        }
-        XCTAssertTrue(link.isHittable)
-        link.tap()
+        XCTAssertFalse(app.buttons["西甲积分榜"].exists)
+        selectTab("积分榜")
+        let picker = app.buttons["standings-league-picker"]
+        if picker.exists { picker.tap() }
+        let laLigaID = app.descendants(matching: .any).matching(identifier: "standings-league-2").firstMatch
+        let laLigaTitle = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "西甲")).firstMatch
+        let laLiga = laLigaID.exists ? laLigaID : laLigaTitle
+        XCTAssertTrue(laLiga.waitForExistence(timeout: 5))
+        laLiga.tap()
         let scroll = app.scrollViews["standings-scroll"]
         XCTAssertTrue(scroll.staticTexts["总排名"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["演示数据 · 非真实赛况 · 北京时间"].exists)
@@ -342,7 +349,7 @@ final class NativeAcceptanceTests: XCTestCase {
     func testColdFollowingAndDirectoryOfferRetryAndRestoreClickableDiskCache() throws {
         let sample = try diagnosticSample()
         launch(followingOffline: true, diagnosticSample: sample)
-        selectTab("关注")
+        selectTab("关注球队")
         let manage = app.buttons["following-manage-local"]
         let fixtureID = "following-match-900057"
         let teamID = "favorite-team-86"
@@ -367,7 +374,7 @@ final class NativeAcceptanceTests: XCTestCase {
         app.terminate()
 
         launch(reset: false, followingOffline: true, diagnosticSample: sample)
-        selectTab("关注")
+        selectTab("关注球队")
         let fixture = app.buttons[fixtureID]
         XCTAssertTrue(fixture.waitForExistence(timeout: 5))
         XCTAssertTrue(fixture.isHittable)
@@ -386,7 +393,7 @@ final class NativeAcceptanceTests: XCTestCase {
     }
     func testFavoritesPersistAcrossRelaunchAndRemove() {
         launch()
-        selectTab("关注")
+        selectTab("关注球队")
         XCTAssertTrue(app.buttons["选择球队"].waitForExistence(timeout: 10))
         capture("07-following-empty")
         app.buttons["选择球队"].tap()
@@ -400,7 +407,7 @@ final class NativeAcceptanceTests: XCTestCase {
         capture("09-following")
         app.terminate()
         launch(reset: false)
-        selectTab("关注")
+        selectTab("关注球队")
         let localCount = app.buttons["following-manage-local"]
         XCTAssertTrue(localCount.waitForExistence(timeout: 5))
         XCTAssertEqual(localCount.label, "已关注 1 支球队")
@@ -470,7 +477,7 @@ final class NativeAcceptanceTests: XCTestCase {
 
     func testTeamSearchFindsClubByLocalInitials() {
         launch()
-        selectTab("关注")
+        selectTab("关注球队")
         let manage = app.buttons["管理球队"]
         XCTAssertTrue(manage.waitForExistence(timeout: 10))
         manage.tap()

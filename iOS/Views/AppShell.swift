@@ -5,7 +5,6 @@ enum FootballDestination: Hashable {
     case virtualMatch
     case match(Int)
     case matchSummary(FootballMatch)
-    case standings(LeagueID)
 
     @MainActor @ViewBuilder
     func view(dependencies: AppDependencies, isActive: Bool = true) -> some View {
@@ -14,7 +13,6 @@ enum FootballDestination: Hashable {
         case let .match(id): MatchDetailView(id: id, dependencies: dependencies, isActive: isActive)
         case let .matchSummary(match):
             MatchDetailView(id: match.id, dependencies: dependencies, isActive: isActive, summary: match)
-        case let .standings(league): StandingsView(leagueID: league, dependencies: dependencies)
         }
     }
 }
@@ -37,11 +35,16 @@ struct FootballLink<Label: View>: View {
 
 @MainActor
 struct AppShell: View {
+    private enum Page: Hashable { case scores, following, standings, more }
+
     let dependencies: AppDependencies
     @Environment(\.horizontalSizeClass) private var width
-    @State private var selectedTab = 0
+    @State private var selectedTab: Page = .scores
     @State private var selection: FootballDestination?
+    @State private var standingsLeague: LeagueID = .premierLeague
     @State private var columns = NavigationSplitViewVisibility.all
+
+    private var tableLeagues: [LeagueID] { LeagueID.allCases.filter(\.hasStandings) }
 
     var body: some View {
         Group {
@@ -49,23 +52,31 @@ struct AppShell: View {
                 NavigationSplitView(columnVisibility: $columns) {
                     VStack(spacing: 0) {
                         Picker("页面", selection: $selectedTab) {
-                            Text("比赛").tag(0)
-                            Text("关注").tag(1)
-                            Text("更多").tag(2)
+                            Text("比分").tag(Page.scores)
+                            Text("关注球队").tag(Page.following)
+                            Text("积分榜").tag(Page.standings)
+                            Text("更多").tag(Page.more)
                         }
                         .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
                         .accessibilityIdentifier("sidebar-tabs")
                         switch selectedTab {
-                        case 0: MatchesView(dependencies: dependencies, usesSidebarDates: true, select: { selection = $0 })
-                        case 1: FollowingView(dependencies: dependencies, favorites: dependencies.favorites,
-                                              select: { selection = $0 })
-                        default: NavigationStack { MoreView(dependencies: dependencies, select: { selection = $0 }) }
+                        case .scores:
+                            MatchesView(dependencies: dependencies, usesSidebarDates: true, select: { selection = $0 })
+                        case .following:
+                            FollowingView(dependencies: dependencies, favorites: dependencies.favorites,
+                                          select: { selection = $0 })
+                        case .standings:
+                            standingsSidebar
+                        case .more:
+                            NavigationStack { MoreView(dependencies: dependencies, select: { selection = $0 }) }
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .navigationSplitViewColumnWidth(min: 300, ideal: 400, max: 440)
                 } detail: {
-                    if let selection {
+                    if selectedTab == .standings {
+                        standings
+                    } else if let selection {
                         selection.view(dependencies: dependencies).id(selection)
                     } else {
                         ContentUnavailableView("请选择左侧内容", systemImage: "sportscourt")
@@ -76,21 +87,86 @@ struct AppShell: View {
             } else {
                 TabView(selection: $selectedTab) {
                     NavigationStack {
-                        MatchesView(dependencies: dependencies, isActive: selectedTab == 0)
-                            .navigationDestination(for: FootballDestination.self) { $0.view(dependencies: dependencies, isActive: selectedTab == 0) }
-                    }.tabItem { Label("比赛", systemImage: "sportscourt") }.tag(0)
+                        MatchesView(dependencies: dependencies, isActive: selectedTab == .scores)
+                            .navigationDestination(for: FootballDestination.self) {
+                                $0.view(dependencies: dependencies, isActive: selectedTab == .scores)
+                            }
+                    }.tabItem { Label("比分", systemImage: "sportscourt") }.tag(Page.scores)
                     NavigationStack {
-                        FollowingView(dependencies: dependencies, favorites: dependencies.favorites, isActive: selectedTab == 1)
-                            .navigationDestination(for: FootballDestination.self) { $0.view(dependencies: dependencies, isActive: selectedTab == 1) }
-                    }.tabItem { Label("关注", systemImage: "star") }.tag(1)
+                        FollowingView(dependencies: dependencies, favorites: dependencies.favorites,
+                                      isActive: selectedTab == .following)
+                            .navigationDestination(for: FootballDestination.self) {
+                                $0.view(dependencies: dependencies, isActive: selectedTab == .following)
+                            }
+                    }.tabItem { Label("关注球队", systemImage: "star") }.tag(Page.following)
+                    NavigationStack {
+                        standings
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) { standingsMenu }
+                            }
+                    }.tabItem { Label("积分榜", systemImage: "list.number") }.tag(Page.standings)
                     NavigationStack {
                         MoreView(dependencies: dependencies)
                             .navigationDestination(for: FootballDestination.self) { $0.view(dependencies: dependencies) }
-                    }
-                        .tabItem { Label("更多", systemImage: "ellipsis") }.tag(2)
+                    }.tabItem { Label("更多", systemImage: "ellipsis") }.tag(Page.more)
                 }
             }
         }.tint(.blue)
+    }
+
+    private var standings: some View {
+        StandingsView(leagueID: standingsLeague, dependencies: dependencies)
+            .id(standingsLeague)
+    }
+
+    private var standingsSidebar: some View {
+        List {
+            Section("选择赛事") {
+                ForEach(tableLeagues) { league in
+                    Button {
+                        standingsLeague = league
+                    } label: {
+                        HStack {
+                            Text(dependencies.localization.league(league))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if standingsLeague == league {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.tint)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityAddTraits(standingsLeague == league ? .isSelected : [])
+                    .accessibilityIdentifier("standings-league-\(league.rawValue)")
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    private var standingsMenu: some View {
+        Menu {
+            ForEach(tableLeagues) { league in
+                Button {
+                    standingsLeague = league
+                } label: {
+                    if league == standingsLeague {
+                        Label(dependencies.localization.league(league), systemImage: "checkmark")
+                    } else {
+                        Text(dependencies.localization.league(league))
+                    }
+                }
+                .accessibilityIdentifier("standings-league-\(league.rawValue)")
+            }
+        } label: {
+            Label(dependencies.localization.league(standingsLeague), systemImage: "chevron.down")
+                .font(.subheadline)
+        }
+        .accessibilityLabel("选择积分榜赛事")
+        .accessibilityValue(dependencies.localization.league(standingsLeague))
+        .accessibilityIdentifier("standings-league-picker")
     }
 }
 #Preview("浅色") { AppShell(dependencies: .preview()).preferredColorScheme(.light) }

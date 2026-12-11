@@ -94,21 +94,12 @@ struct LoadingOrEmpty: View {
 @MainActor
 struct ScoreUpdateBadge: View {
     let title: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 5) {
-            if reduceMotion {
-                Image(systemName: "arrow.clockwise").accessibilityHidden(true)
-            } else {
-                ProgressView().controlSize(.small).accessibilityHidden(true)
-            }
-            Text(title).lineLimit(1).minimumScaleFactor(0.75)
-        }
-        .font(.caption2.weight(.medium))
-        .foregroundStyle(.secondary)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("score-refresh-in-place")
+        Text(title).lineLimit(1).minimumScaleFactor(0.75)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("score-refresh-in-place")
     }
 }
 

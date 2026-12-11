@@ -34,6 +34,26 @@ final class ViewModelTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    func testUncachedSlowDateStopsLoadingAndKeepsNewerSelection() async {
+        let model = ResourceViewModel<Int>()
+        var oldResponse: CheckedContinuation<Int, Never>?
+        let request = Task {
+            await model.load(clear: true, cached: { nil }, retryAfter: .zero) {
+                await withCheckedContinuation { oldResponse = $0 }
+            }
+        }
+        while oldResponse == nil || model.errorMessage == nil { await Task.yield() }
+        XCTAssertNil(model.value)
+        XCTAssertFalse(model.isLoading)
+        XCTAssertNotNil(model.errorMessage)
+
+        await model.load(clear: true, cached: { 2 }) { 3 }
+        oldResponse?.resume(returning: 1)
+        await request.value
+        XCTAssertEqual(model.value, 3)
+        XCTAssertNil(model.errorMessage)
+    }
+
     func testCancelledRequestDoesNotPublishError() async {
         let model = ResourceViewModel<Int>()
         await model.load { throw CancellationError() }

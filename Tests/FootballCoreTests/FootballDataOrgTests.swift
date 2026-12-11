@@ -59,6 +59,50 @@ final class FootballDataOrgTests: XCTestCase {
                                URLQueryItem(name: "dateFrom", value: "2026-11-28"), URLQueryItem(name: "dateTo", value: "2026-11-30")])
     }
 
+    func testNearbyDatesReuseOneRequestAndWarmTomorrowBeforeNextDailyLaunch() async throws {
+        let stub = OfflineTransport("matches")
+        let source = CompetitionFootballProvider(europe: provider(stub))
+        let yesterday = FootballCalendar.day(offset: -1, relativeTo: now)
+        let today = FootballCalendar.day(offset: 0, relativeTo: now)
+        let tomorrow = FootballCalendar.day(offset: 1, relativeTo: now)
+        let a = try await source.browseMatchDay(today, relativeTo: now, competition: nil)
+        let b = try await source.browseMatchDay(tomorrow, relativeTo: now, competition: nil)
+        let c = try await source.browseMatchDay(yesterday, relativeTo: now, competition: nil)
+        XCTAssertEqual(a.map(\.id), [9001])
+        XCTAssertEqual(b.map(\.id), [9002])
+        XCTAssertEqual(c.map(\.id), [9000])
+        let calls = await stub.requests
+        XCTAssertEqual(calls.count, 1)
+        let relaunchTransport = OfflineTransport("matches", status: 503)
+        let relaunched = CompetitionFootballProvider(europe: provider(relaunchTransport))
+        let cached = await relaunched.cachedMatches(on: tomorrow)
+        XCTAssertEqual(cached?.map(\.id), [9002])
+        let beforeNetwork = await relaunchTransport.requests.count
+        XCTAssertEqual(beforeNetwork, 0)
+    }
+
+    func testReturningToDateDoesNotReplaceNewerLivePollWithOlderSharedWindow() async throws {
+        let today = FootballCalendar.day(offset: 0, relativeTo: now)
+        let fixture = OfflineTransport("matches")
+        let client = FootballDataClient(token: "offline-test", directory: directory) { request in
+            let (body, response) = try await fixture.send(request)
+            let isTodayOnly = request.url?.query?.contains("dateFrom=2026-11-28") == true
+            let data = isTodayOnly
+                ? Data(String(decoding: body, as: UTF8.self).replacingOccurrences(of: #""home": 2"#, with: #""home": 3"#).utf8)
+                : body
+            return (data, response)
+        }
+        let source = FootballDataOrgProvider(client: client, clock: { [now] in now })
+        let first = try await source.browseMatchDay(today, relativeTo: now)
+        XCTAssertEqual(first.first?.score, Score(home: 2, away: 1))
+        let fresh = try await source.refreshMatches(in: today, teamIDs: nil)
+        XCTAssertEqual(fresh.first?.score, Score(home: 3, away: 1))
+        let later = try await source.browseMatchDay(today, relativeTo: now)
+        XCTAssertEqual(later.first?.score, Score(home: 3, away: 1))
+        let calls = await fixture.requests
+        XCTAssertEqual(calls.count, 2)
+    }
+
     func testTotalStandingsAndPersistentSnapshot() async throws {
         let stub = OfflineTransport("standings")
         let result = try await provider(stub).standings(for: .premierLeague)

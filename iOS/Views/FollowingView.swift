@@ -83,7 +83,7 @@ struct FollowingView: View {
                 }.padding().animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
             }.background(Color(uiColor: .systemGroupedBackground)).refreshable { await reload(refresh: true) }
         }
-        .navigationTitle("关注").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("关注球队").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("管理球队") { showTeams = true } }
         .sheet(isPresented: $showTeams) {
             NavigationStack { TeamSelectionView(dependencies: dependencies, favorites: favorites) }
