@@ -124,10 +124,16 @@ struct MatchesView: View {
                 Label(selectedCompetition.map { dependencies.localization.league($0) } ?? "全部赛事",
                       systemImage: "line.3.horizontal.decrease.circle")
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .minimumScaleFactor(0.75)
                     .padding(.vertical, 7)
                     .padding(.horizontal, 10)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
+            .layoutPriority(1)
             .accessibilityIdentifier("match-competition-filter")
             Color.clear
                 .frame(minWidth: 2, maxWidth: .infinity, minHeight: 44)
@@ -147,9 +153,12 @@ struct MatchesView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .padding(.horizontal, 8).frame(minHeight: 44)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(liveOnly ? Color(uiColor: .systemGreen) : .primary)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .layoutPriority(1)
                 .accessibilityLabel("只看进行中的比赛")
                 .accessibilityValue(liveOnly ? "已开启" : "已关闭")
                 .accessibilityAddTraits(liveOnly ? .isSelected : [])

@@ -112,7 +112,8 @@ struct StandingsView: View {
     }
 
     private var modeHeading: some View {
-        Text("总排名").font(.subheadline.weight(.semibold))
+        Text(dependencies.isDemo ? "总排名 · 示例节选" : "总排名")
+            .font(.subheadline.weight(.semibold))
     }
 
     private var modePicker: some View {
