@@ -6,6 +6,7 @@ struct StandingsView: View {
     let leagueID: LeagueID
     let dependencies: AppDependencies
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var model = ResourceViewModel<[Standing]>()
     @State private var full = true
 
@@ -13,6 +14,9 @@ struct StandingsView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let regular = horizontalSizeClass == .regular
+            let tableWidth = regular ? min(geometry.size.width, 740) : geometry.size.width
+            let rowHeight = regular ? min(48, max(39, (geometry.size.height - 172) / 20)) : 35
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
                     masthead
@@ -29,13 +33,18 @@ struct StandingsView: View {
                     }
                     if let rows = model.value, !rows.isEmpty {
                         modeBar
-                        table(rows, width: geometry.size.width)
+                        let showZones = hasPremierLeagueBaseline(rows)
+                        table(rows, width: tableWidth, rowHeight: rowHeight, showZones: showZones)
+                        tableFooter(count: rows.count, showZones: showZones)
                     } else if model.errorMessage == nil {
                         LoadingOrEmpty(loading: model.isLoading, title: "暂无积分榜", message: "稍后下拉刷新")
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(maxWidth: tableWidth, alignment: .topLeading)
+                .background(Color(uiColor: .systemBackground))
+                .frame(maxWidth: .infinity, alignment: .top)
             }
+            .background(Color(uiColor: .systemGroupedBackground))
             .accessibilityIdentifier("standings-scroll")
             .refreshable { await reload(force: true) }
         }
@@ -43,7 +52,7 @@ struct StandingsView: View {
         .background(alignment: .top) {
             leagueColor.frame(height: 40).ignoresSafeArea(edges: .top)
         }
-        .navigationTitle("积分榜")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(leaguePicker == nil ? .automatic : .hidden, for: .navigationBar)
         .task(id: leagueID) { await reload(clear: true) }
@@ -145,12 +154,13 @@ struct StandingsView: View {
         #endif
     }
 
-    private func table(_ rows: [Standing], width: CGFloat) -> some View {
+    private func table(_ rows: [Standing], width: CGFloat, rowHeight: CGFloat, showZones: Bool) -> some View {
         let large = textSize.isAccessibilitySize
         let scale = min(1.6, max(0.92, width / 375))
         return VStack(spacing: 0) {
             if !large {
                 HStack(spacing: 0) {
+                    Color.clear.frame(width: 7)
                     Text("#").lineLimit(1).minimumScaleFactor(0.8).frame(width: 28 * scale)
                     Text("球队").frame(maxWidth: .infinity, alignment: .leading)
                     statistics(nil, scale: scale)
@@ -161,8 +171,14 @@ struct StandingsView: View {
                 Divider()
             }
             ForEach(rows) { row in
+                let zone = showZones ? RankZone.at(row.rank) : nil
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 0) {
+                        Capsule()
+                            .fill(zone?.color ?? .clear)
+                            .frame(width: 3, height: rowHeight * 0.56)
+                            .frame(width: 7)
+                            .accessibilityHidden(true)
                         Text("\(row.rank)")
                             .fontWeight(row.rank == 1 ? .bold : .regular)
                             .foregroundStyle(row.rank == 1 ? leagueColor : .secondary)
@@ -179,16 +195,91 @@ struct StandingsView: View {
                 }
                 .font(.subheadline).monospacedDigit()
                 .padding(.horizontal, 8).padding(.vertical, large ? 8 : 3)
-                .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("第\(row.rank)名，\(dependencies.localization.team(row.team.name))")
-                .accessibilityValue(record(row))
+                .accessibilityValue(record(row) + (zone.map { "，\($0.title)区" } ?? ""))
                 .accessibilityIdentifier("standings-team-\(row.id)")
                 Divider().padding(.leading, 8)
             }
         }
         .frame(maxWidth: .infinity)
         .background(Color(uiColor: .systemBackground))
+    }
+
+    private enum RankZone: String, CaseIterable {
+        case champions, europa, relegation
+
+        static func at(_ rank: Int) -> Self? {
+            switch rank {
+            case 1...4: .champions
+            case 5: .europa
+            case 18...20: .relegation
+            default: nil
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .champions: "欧洲冠军联赛"
+            case .europa: "欧洲联赛"
+            case .relegation: "降级"
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .champions: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+                ? UIColor(red: 0.30, green: 0.80, blue: 0.56, alpha: 1)
+                : UIColor(red: 0.08, green: 0.59, blue: 0.36, alpha: 1) })
+            case .europa: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+                ? UIColor(red: 0.40, green: 0.64, blue: 0.97, alpha: 1)
+                : UIColor(red: 0.13, green: 0.34, blue: 0.65, alpha: 1) })
+            case .relegation: Color(uiColor: .systemRed)
+            }
+        }
+    }
+
+    private func hasPremierLeagueBaseline(_ rows: [Standing]) -> Bool {
+        // Explicit season and competition only. The provider exposes TOTAL rows;
+        // performance places and cup redistribution are intentionally not inferred.
+        // Official baseline: premierleague.com/en/news/373663; relegation FAQ: /en/news/4657245.
+        !dependencies.isDemo && leagueID == .premierLeague && rows.count == 20 &&
+            Set(rows.map(\.rank)) == Set(1...20) &&
+            rows.allSatisfy { $0.team.leagueID == .premierLeague && $0.seasonLabel == "2026/27" }
+    }
+
+    private func tableFooter(count: Int, showZones: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if showZones {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { zoneLegend }
+                    VStack(alignment: .leading, spacing: 7) { zoneLegend }
+                }
+                Text("欧战区按基础名额示意，实际资格以官方为准")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("共 \(count) 支球队")
+                .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .accessibilityIdentifier("standings-table-footer")
+    }
+
+    @ViewBuilder private var zoneLegend: some View {
+        ForEach(RankZone.allCases, id: \.self) { zone in
+            Label {
+                Text(zone.title).foregroundStyle(.primary)
+            } icon: {
+                Capsule().fill(zone.color).frame(width: 3, height: 13)
+            }
+            .font(.caption.weight(.medium))
+            .fixedSize(horizontal: true, vertical: false)
+        }
     }
 
     // Header and numbers use the same column widths. The team name takes the remainder.

@@ -40,6 +40,7 @@ struct AppShell: View {
     let dependencies: AppDependencies
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.scenePhase) private var scenePhase
+    @State private var portrait = false
     @State private var selectedTab: Page = .scores
     @State private var selection: FootballDestination?
     @State private var standingsLeague: LeagueID = .premierLeague
@@ -49,17 +50,16 @@ struct AppShell: View {
 
     var body: some View {
         Group {
-            if width == .regular {
+            if width == .regular && portrait && selectedTab == .standings {
+                VStack(spacing: 0) {
+                    regularTabs
+                        .background(Color(uiColor: .systemGroupedBackground))
+                    standings
+                }
+            } else if width == .regular {
                 NavigationSplitView(columnVisibility: $columns) {
                     VStack(spacing: 0) {
-                        Picker("页面", selection: $selectedTab) {
-                            Text("比分").tag(Page.scores)
-                            Text("关注球队").tag(Page.following)
-                            Text("积分榜").tag(Page.standings)
-                            Text("更多").tag(Page.more)
-                        }
-                        .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
-                        .accessibilityIdentifier("sidebar-tabs")
+                        regularTabs
                         switch selectedTab {
                         case .scores:
                             MatchesView(dependencies: dependencies, usesSidebarDates: true, select: { selection = $0 })
@@ -84,7 +84,6 @@ struct AppShell: View {
                     }
                 }
                 .navigationSplitViewStyle(.balanced)
-                .onChange(of: selectedTab) { selection = nil }
             } else {
                 TabView(selection: $selectedTab) {
                     NavigationStack {
@@ -109,7 +108,10 @@ struct AppShell: View {
                     }.tabItem { Label("更多", systemImage: "ellipsis") }.tag(Page.more)
                 }
             }
-        }.tint(.blue)
+        }
+        .onGeometryChange(for: Bool.self, of: { $0.size.height > $0.size.width }) { portrait = $0 }
+        .onChange(of: selectedTab) { selection = nil }
+        .tint(.blue)
         .task(id: scenePhase) {
             guard scenePhase == .active, !dependencies.isDemo,
                   !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
@@ -125,9 +127,22 @@ struct AppShell: View {
         }
     }
 
+    private var regularTabs: some View {
+        Picker("页面", selection: $selectedTab) {
+            Text("比分").tag(Page.scores)
+            Text("关注球队").tag(Page.following)
+            Text("积分榜").tag(Page.standings)
+            Text("更多").tag(Page.more)
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 620)
+        .padding(.horizontal).padding(.vertical, 8)
+        .accessibilityIdentifier("sidebar-tabs")
+    }
+
     private var standings: some View {
         StandingsView(leagueID: standingsLeague, dependencies: dependencies,
-                      leaguePicker: width == .regular ? nil : { AnyView(standingsMenu) })
+                      leaguePicker: width == .regular && !portrait ? nil : { AnyView(standingsMenu) })
             .id(standingsLeague)
     }
 

@@ -423,7 +423,15 @@ struct MatchesView: View {
         } else { loadCache = nil }
         let anchor = dayAnchor
         let useNearbyWindow = showCache && !refresh && (-1...1).contains(selectedOffset)
-        await model.load(clear: clear, cached: loadCache, retryAfter: .seconds(8)) {
+        let retryAfter: Duration?
+        #if DEBUG
+        // XCTest’s slow-score gate must survive variable simulator launch/AX time.
+        // Normal builds retain the eight-second recovery path.
+        retryAfter = dependencies.uiScoreFixtureGate == nil ? .seconds(8) : nil
+        #else
+        retryAfter = .seconds(8)
+        #endif
+        await model.load(clear: clear, cached: loadCache, retryAfter: retryAfter) {
             if let combined = provider as? CompetitionFootballProvider {
                 if useNearbyWindow {
                     return try await combined.browseMatchDay(interval, relativeTo: anchor, competition: competition)
