@@ -151,6 +151,7 @@ struct MatchesView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("只看进行中的比赛")
+                .accessibilityValue(liveOnly ? "已开启" : "已关闭")
                 .accessibilityAddTraits(liveOnly ? .isSelected : [])
                 .accessibilityIdentifier("match-live-filter")
             }

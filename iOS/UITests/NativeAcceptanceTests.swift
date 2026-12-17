@@ -144,12 +144,18 @@ final class NativeAcceptanceTests: XCTestCase {
         let upcoming = app.buttons["match-2011"]
         XCTAssertTrue(live.waitForExistence(timeout: 10) && upcoming.exists)
         let filter = app.buttons["match-live-filter"]
+        XCTAssertEqual(filter.value as? String, "已关闭")
         filter.tap()
-        XCTAssertTrue(filter.isSelected && live.exists)
-        XCTAssertFalse(upcoming.exists)
+        capture("live-filter-after-enable")
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "已开启"), object: filter)
+        wait(for: [enabled], timeout: 6)
+        XCTAssertTrue(live.waitForExistence(timeout: 6))
+        XCTAssertTrue(upcoming.waitForNonExistence(timeout: 6))
         app.buttons["昨天"].tap()
         XCTAssertTrue(app.staticTexts["暂无进行中的比赛"].waitForExistence(timeout: 10))
         filter.tap()
+        let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "已关闭"), object: filter)
+        wait(for: [disabled], timeout: 6)
         XCTAssertTrue(app.buttons["match-1010"].waitForExistence(timeout: 10))
     }
 
