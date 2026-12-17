@@ -102,9 +102,6 @@ struct AppShell: View {
                     }.tabItem { Label("关注球队", systemImage: "star") }.tag(Page.following)
                     NavigationStack {
                         standings
-                            .toolbar {
-                                ToolbarItem(placement: .topBarTrailing) { standingsMenu }
-                            }
                     }.tabItem { Label("积分榜", systemImage: "list.number") }.tag(Page.standings)
                     NavigationStack {
                         MoreView(dependencies: dependencies)
@@ -129,7 +126,8 @@ struct AppShell: View {
     }
 
     private var standings: some View {
-        StandingsView(leagueID: standingsLeague, dependencies: dependencies)
+        StandingsView(leagueID: standingsLeague, dependencies: dependencies,
+                      leaguePicker: width == .regular ? nil : { AnyView(standingsMenu) })
             .id(standingsLeague)
     }
 
@@ -175,9 +173,13 @@ struct AppShell: View {
                 .accessibilityIdentifier("standings-league-\(league.rawValue)")
             }
         } label: {
-            Label(dependencies.localization.league(standingsLeague), systemImage: "chevron.down")
-                .font(.subheadline)
+            Label("切换联赛", systemImage: "chevron.down")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10).frame(minHeight: 39)
+                .background(.white.opacity(0.15), in: Capsule())
         }
+        .tint(.white)
         .accessibilityLabel("选择积分榜赛事")
         .accessibilityValue(dependencies.localization.league(standingsLeague))
         .accessibilityIdentifier("standings-league-picker")

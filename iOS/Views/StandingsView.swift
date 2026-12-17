@@ -9,68 +9,139 @@ struct StandingsView: View {
     @StateObject private var model = ResourceViewModel<[Standing]>()
     @State private var full = true
 
+    var leaguePicker: (() -> AnyView)? = nil
+
     var body: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 12) {
-                        AsyncImage(url: model.value?.first?.competitionEmblem) { phase in
-                            if let image = phase.image {
-                                image.resizable().scaledToFit()
-                            } else {
-                                Image(systemName: "shield.lefthalf.filled").foregroundStyle(.tint)
-                            }
-                        }
-                        .frame(width: 40, height: 40).padding(8)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(dependencies.localization.league(leagueID)).font(.title2.bold())
-                            if let season = model.value?.first?.seasonLabel {
-                                Text("\(season) 赛季").font(.subheadline).foregroundStyle(.white.opacity(0.86))
-                            }
-                        }
-                        Spacer()
-                    }
-                    .foregroundStyle(.white)
-                    .padding(16)
-                    .background(LinearGradient(colors: [leagueColor, leagueColor.opacity(0.78)],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                                in: RoundedRectangle(cornerRadius: 18))
+                VStack(alignment: .leading, spacing: 0) {
+                    masthead
                     if dependencies.isDemo { MockNotice() }
+                    if isVisualFixture {
+                        Text("界面验收样例 · 非真实积分")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 12).padding(.vertical, 4)
+                            .accessibilityIdentifier("standings-visual-fixture")
+                    }
                     if let message = model.errorMessage, model.value?.isEmpty != false {
-                        ErrorRow(message: message) { Task { await reload() } }.padding(12)
+                        ErrorRow(message: message) { Task { await reload(force: true) } }.padding(12)
                     }
                     if let rows = model.value, !rows.isEmpty {
-                        HStack {
-                            Picker("积分榜显示", selection: $full) {
-                                Text("精简数据").tag(false)
-                                Text("完整数据").tag(true)
-                            }
-                            .pickerStyle(.segmented)
-                            .frame(maxWidth: 190)
-                            Spacer()
-                            Text(dependencies.isDemo ? "总排名 · 示例节选" : "总排名")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        table(rows, width: width - 20)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground),
-                                        in: RoundedRectangle(cornerRadius: 14))
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                        modeBar
+                        table(rows, width: geometry.size.width)
                     } else if model.errorMessage == nil {
                         LoadingOrEmpty(loading: model.isLoading, title: "暂无积分榜", message: "稍后下拉刷新")
                     }
-                }.padding(.horizontal, 10).padding(.vertical, 12)
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .accessibilityIdentifier("standings-scroll")
             .refreshable { await reload(force: true) }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color(uiColor: .systemBackground))
+        .background(alignment: .top) {
+            leagueColor.frame(height: 40).ignoresSafeArea(edges: .top)
+        }
         .navigationTitle("积分榜")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(leaguePicker == nil ? .automatic : .hidden, for: .navigationBar)
         .task(id: leagueID) { await reload(clear: true) }
+    }
+
+    private var masthead: some View {
+        let season = model.value?.first?.seasonLabel
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Label("积分榜", systemImage: "list.number")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let leaguePicker { leaguePicker() }
+            }
+            HStack(spacing: 13) {
+                AsyncImage(url: model.value?.first?.competitionEmblem) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFit()
+                    } else {
+                        Image(systemName: "shield.lefthalf.filled")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(leagueColor)
+                    }
+                }
+                .frame(width: 34, height: 34).padding(7)
+                .background(.white, in: RoundedRectangle(cornerRadius: 9))
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(dependencies.localization.league(leagueID))
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                    Text([region, season.map { "\($0) 赛季" }]
+                        .compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .top) {
+            leagueColor.ignoresSafeArea(edges: .top)
+        }
+    }
+
+    private var modeBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                modeHeading
+                Spacer(minLength: 4)
+                modePicker
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                modeHeading
+                modePicker
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .systemBackground))
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var modeHeading: some View {
+        Text("总排名").font(.subheadline.weight(.semibold))
+    }
+
+    private var modePicker: some View {
+        Picker("积分榜显示", selection: $full) {
+            Text("精简").tag(false).accessibilityIdentifier("standings-mode-compact")
+            Text("完整").tag(true).accessibilityIdentifier("standings-mode-full")
+        }
+        .pickerStyle(.segmented)
+        .frame(minWidth: 130, idealWidth: 154, maxWidth: textSize.isAccessibilitySize ? 250 : 160)
+    }
+
+    private var region: String {
+        switch leagueID {
+        case .premierLeague: "英格兰"
+        case .laLiga: "西班牙"
+        case .bundesliga: "德国"
+        case .serieA: "意大利"
+        case .ligue1: "法国"
+        case .championsLeague: "欧洲"
+        case .chineseSuperLeague, .chineseFACup: "中国"
+        }
+    }
+
+    private var isVisualFixture: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("--ui-standings-visual")
+        #else
+        false
+        #endif
     }
 
     private func table(_ rows: [Standing], width: CGFloat) -> some View {
@@ -79,13 +150,14 @@ struct StandingsView: View {
         return VStack(spacing: 0) {
             if !large {
                 HStack(spacing: 0) {
-                    Text("排名").lineLimit(1).minimumScaleFactor(0.8).frame(width: 28 * scale)
+                    Text("#").lineLimit(1).minimumScaleFactor(0.8).frame(width: 28 * scale)
                     Text("球队").frame(maxWidth: .infinity, alignment: .leading)
                     statistics(nil, scale: scale)
                 }
                 .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 .padding(.horizontal, 8).padding(.vertical, 6)
-                .background(Color(uiColor: .secondarySystemBackground))
+                .background(Color(uiColor: .systemGroupedBackground))
+                Divider()
             }
             ForEach(rows) { row in
                 VStack(alignment: .leading, spacing: 4) {
@@ -94,7 +166,7 @@ struct StandingsView: View {
                             .fontWeight(row.rank == 1 ? .bold : .regular)
                             .foregroundStyle(row.rank == 1 ? leagueColor : .secondary)
                             .frame(width: 28 * scale)
-                        TeamCrest(team: row.team)
+                        standingsCrest(row.team)
                         Text(dependencies.localization.team(row.team.name))
                             .padding(.leading, 4)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,15 +177,17 @@ struct StandingsView: View {
                     }
                 }
                 .font(.subheadline).monospacedDigit()
-                .padding(.horizontal, 8).padding(.vertical, 7)
-                .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
+                .padding(.horizontal, 8).padding(.vertical, large ? 8 : 3)
+                .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("第\(row.rank)名，\(dependencies.localization.team(row.team.name))")
                 .accessibilityValue(record(row))
                 .accessibilityIdentifier("standings-team-\(row.id)")
-                Divider()
+                Divider().padding(.leading, 8)
             }
         }
+        .frame(maxWidth: .infinity)
+        .background(Color(uiColor: .systemBackground))
     }
 
     // Header and numbers use the same column widths. The team name takes the remainder.
@@ -124,10 +198,10 @@ struct StandingsView: View {
             cell("胜", row.map { String($0.won) }, width: 20 * scale)
             cell("平", row.map { String($0.drawn) }, width: 20 * scale)
             cell("负", row.map { String($0.lost) }, width: 20 * scale)
-            cell("进:失", row.map(goals), width: 45 * scale)
+            cell("进失", row.map(goals), width: 45 * scale)
         }
-        cell("净胜", row.map { difference($0.goalDifference) }, width: 31 * scale)
-        cell("积分", row.map { String($0.points) }, width: 30 * scale).fontWeight(.bold)
+        cell("净", row.map { difference($0.goalDifference) }, width: 31 * scale)
+        cell("分", row.map { String($0.points) }, width: 30 * scale).fontWeight(.bold)
             .foregroundStyle(row == nil ? Color.secondary : Color.accentColor)
     }
 
@@ -135,6 +209,22 @@ struct StandingsView: View {
         Text(value ?? heading).lineLimit(1).minimumScaleFactor(0.75)
             .monospacedDigit().frame(width: width)
     }
+    private func standingsCrest(_ team: Team) -> some View {
+        AsyncImage(url: team.crestURL) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFit()
+            } else {
+                Text(String(dependencies.localization.team(team.name).prefix(1)))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+            }
+        }
+        .frame(width: 20, height: 20)
+        .accessibilityHidden(true)
+    }
+
     private func goals(_ row: Standing) -> String {
         guard let scored = row.goalsFor, let conceded = row.goalsAgainst else { return "—" }
         return "\(scored):\(conceded)"

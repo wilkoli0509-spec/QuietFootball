@@ -5,7 +5,8 @@ import XCTest
 final class NativeAcceptanceTests: XCTestCase {
     private var app: XCUIApplication!
     private func launch(dark: Bool = false, reset: Bool = true, slowScores: Bool = false,
-                        followingOffline: Bool = false, diagnosticSample: String? = nil) {
+                        followingOffline: Bool = false, diagnosticSample: String? = nil,
+                        standingsVisual: Bool = false) {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["--ui-testing", dark ? "--ui-dark" : "--ui-light",
@@ -13,6 +14,7 @@ final class NativeAcceptanceTests: XCTestCase {
         if reset { app.launchArguments.append("--reset-ui-favorites") }
         if slowScores { app.launchArguments.append("--ui-score-delay") }
         if followingOffline { app.launchArguments.append("--ui-following-offline") }
+        if standingsVisual { app.launchArguments.append("--ui-standings-visual") }
         app.launchEnvironment["UI_DIAGNOSTIC_SAMPLE"] = diagnosticSample
         app.launch()
         XCTAssertTrue(app.buttons["今天"].waitForExistence(timeout: 15))
@@ -288,17 +290,29 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertEqual(arsenal.value as? String, record)
         arsenal.tap()
         XCTAssertTrue(arsenal.isHittable)
-        app.segmentedControls.buttons["精简数据"].tap()
+        app.segmentedControls.buttons["精简"].tap()
         XCTAssertFalse(scroll.staticTexts["进:失"].exists)
-        app.segmentedControls.buttons["完整数据"].tap()
+        app.segmentedControls.buttons["完整"].tap()
         XCTAssertTrue(scroll.staticTexts["进:失"].exists)
     }
 
     // Render small original shield marks in memory so AsyncImage can be exercised offline.
-    private func diagnosticSample() throws -> String {
-        let clubs = [(86, "Real Madrid", "皇家马德里", UIColor.systemIndigo),
+    private func diagnosticSample(visual: Bool = false) throws -> String {
+        var clubs = [(86, "Real Madrid", "皇家马德里", UIColor.systemIndigo),
                      (81, "Barcelona", "巴塞罗那", UIColor.systemRed),
                      (78, "Atlético Madrid", "马德里竞技", UIColor.systemGreen)]
+        if visual {
+            clubs = [clubs[1], clubs[0], clubs[2]] +
+                [(95, "Valencia", "瓦伦西亚", .systemOrange),
+                 (92, "Real Sociedad", "皇家社会", .systemBlue),
+                 (90, "Real Betis", "皇家贝蒂斯", .systemGreen),
+                 (77, "Athletic Club", "毕尔巴鄂竞技", .systemRed),
+                 (559, "Sevilla", "塞维利亚", .systemPink),
+                 (94, "Villarreal", "比利亚雷亚尔", .systemYellow),
+                 (558, "Celta de Vigo", "塞尔塔", .systemCyan),
+                 (299, "Getafe", "赫塔费", .systemBlue),
+                 (87, "Rayo Vallecano", "巴列卡诺", .systemRed)]
+        }
         let teams: [[String: Any]] = try clubs.map { id, english, chinese, color in
             let image = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in
                 let shield = UIBezierPath()
@@ -316,8 +330,20 @@ final class NativeAcceptanceTests: XCTestCase {
                     "name": ["id": id, "officialName": english, "zhHansName": chinese]]
         }
         let table: [[String: Any]] = teams.enumerated().map { index, team in
-            ["rank": 10 + index, "team": team, "played": 20, "won": 8, "drawn": 4, "lost": 8,
-             "points": 28, "goalsFor": 32 - index, "goalsAgainst": 29, "goalDifference": 3 - index]
+            if visual {
+                let wins = 15 - index
+                let draws = 4
+                let forGoals = 49 - index * 2
+                let againstGoals = 19 + index
+                var row: [String: Any] = ["rank": index + 1, "team": team, "played": 20,
+                    "won": wins, "drawn": draws, "lost": 20 - wins - draws,
+                    "points": wins * 3 + draws, "goalsFor": forGoals, "goalsAgainst": againstGoals,
+                    "goalDifference": forGoals - againstGoals, "seasonLabel": "2026/27"]
+                row["competitionEmblem"] = teams.first?["crestURL"]
+                return row
+            }
+            return ["rank": 10 + index, "team": team, "played": 20, "won": 8, "drawn": 4, "lost": 8,
+                    "points": 28, "goalsFor": 32 - index, "goalsAgainst": 29, "goalDifference": 3 - index]
         }
         let now = Date().timeIntervalSinceReferenceDate
         let match: [String: Any] = ["id": 900057, "leagueID": 2, "home": teams[0], "away": teams[1],
@@ -326,6 +352,29 @@ final class NativeAcceptanceTests: XCTestCase {
         let payload: [String: Any] = ["standings": table, "detail": ["match": match, "statistics": [],
                                                                      "lineups": [], "events": []]]
         return String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+    }
+
+    func testStandingsVisualReviewShowsFullAndCompactFirstFold() throws {
+        launch(diagnosticSample: try diagnosticSample(visual: true), standingsVisual: true)
+        selectTab("积分榜")
+        let picker = app.buttons["standings-league-picker"]
+        if picker.exists { picker.tap() }
+        let laLiga = app.descendants(matching: .any).matching(identifier: "standings-league-2").firstMatch
+        XCTAssertTrue(laLiga.waitForExistence(timeout: 6))
+        laLiga.tap()
+        let scroll = app.scrollViews["standings-scroll"]
+        let first = scroll.descendants(matching: .any).matching(identifier: "standings-team-81").firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["西班牙 · 2026/27 赛季"].exists)
+        XCTAssertTrue(app.staticTexts["界面验收样例 · 非真实积分"].exists)
+        let ninth = scroll.descendants(matching: .any).matching(identifier: "standings-team-94").firstMatch
+        XCTAssertTrue(ninth.isHittable)
+        XCTAssertEqual(first.value as? String, "20场，15胜，4平，1负，进49球，失19球，净胜+30，49分")
+        capture("standings-redesign-laliga-full")
+        app.segmentedControls.buttons["精简"].tap()
+        XCTAssertEqual(first.value as? String, "20场，净胜+30，49分")
+        XCTAssertTrue(ninth.isHittable)
+        capture("standings-redesign-laliga-compact")
     }
 
     func testLaLigaDoubleDigitRanksStayInViewDuringHorizontalDrag() throws {
