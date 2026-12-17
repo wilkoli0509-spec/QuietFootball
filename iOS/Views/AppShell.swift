@@ -39,6 +39,7 @@ struct AppShell: View {
 
     let dependencies: AppDependencies
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: Page = .scores
     @State private var selection: FootballDestination?
     @State private var standingsLeague: LeagueID = .premierLeague
@@ -112,6 +113,19 @@ struct AppShell: View {
                 }
             }
         }.tint(.blue)
+        .task(id: scenePhase) {
+            guard scenePhase == .active, !dependencies.isDemo,
+                  !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
+            while !Task.isCancelled {
+                let leagues = [standingsLeague] + tableLeagues.filter { $0 != standingsLeague }
+                for league in leagues where !league.isChinaCompetition || dependencies.hasChinaFeed {
+                    do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                    guard !Task.isCancelled, !dependencies.isDemo else { return }
+                    _ = try? await dependencies.standingsCache.refresh(league, provider: dependencies.provider)
+                }
+                do { try await Task.sleep(for: .seconds(4 * 3600)) } catch { return }
+            }
+        }
     }
 
     private var standings: some View {

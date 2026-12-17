@@ -42,11 +42,6 @@ struct MatchDetailView: View {
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
         }
-        .toolbar {
-            if detail != nil && model.isLoading {
-                ToolbarItem(placement: .primaryAction) { ScoreUpdateBadge(title: "更新中") }
-            }
-        }
         .navigationTitle("比赛详情").navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
         .task(id: pitchTaskKey) {

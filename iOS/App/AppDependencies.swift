@@ -14,6 +14,7 @@ final class AppDependencies: ObservableObject {
     var followingCache: FollowingDiskCache? {
         return isDemo ? nil : configuredFollowingCache
     }
+    let standingsCache = StandingsSnapshotCache()
     let localization: FootballEntityLocalization
     let pitchShots: PitchShotProvider?
     #if DEBUG
@@ -230,3 +231,60 @@ private actor OfflineUIFixture: FootballDataProvider {
     }
 }
 #endif
+
+@MainActor
+final class StandingsSnapshotCache {
+    private struct Snapshot: Codable {
+        let updatedAt: Date
+        let season: String?
+        let rows: [Standing]
+    }
+    private var cached: [LeagueID: Snapshot] = [:]
+    private var pending: [LeagueID: Task<[Standing], Error>] = [:]
+    private let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("standings-v1", isDirectory: true)
+    private var persistent: Bool {
+        !ProcessInfo.processInfo.arguments.contains("--ui-testing")
+    }
+
+    private func snapshot(_ league: LeagueID) -> Snapshot? {
+        if let snapshot = cached[league] { return snapshot }
+        guard persistent, let data = try? Data(contentsOf: file(league)),
+              let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data),
+              snapshot.season == snapshot.rows.first?.seasonLabel else { return nil }
+        cached[league] = snapshot
+        return snapshot
+    }
+
+    func rows(_ league: LeagueID) -> [Standing]? {
+        guard let snapshot = snapshot(league),
+              Date().timeIntervalSince(snapshot.updatedAt) < 7 * 24 * 3600 else { return nil }
+        return snapshot.rows
+    }
+
+    func refresh(_ league: LeagueID, provider: any FootballDataProvider,
+                 force: Bool = false) async throws -> [Standing] {
+        if let request = pending[league] { return try await request.value }
+        if !force, let snapshot = snapshot(league),
+           Date().timeIntervalSince(snapshot.updatedAt) < 4 * 3600 { return snapshot.rows }
+        let request = Task {
+            let rows = try await provider.standings(for: league)
+            if !rows.isEmpty {
+                let result = Snapshot(updatedAt: Date(), season: rows.first?.seasonLabel, rows: rows)
+                cached[league] = result
+                if persistent, let data = try? JSONEncoder().encode(result) {
+                    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try? data.write(to: file(league), options: .atomic)
+                }
+            }
+            return rows.isEmpty ? (self.rows(league) ?? rows) : rows
+        }
+        pending[league] = request
+        defer { pending[league] = nil }
+        return try await request.value
+    }
+
+    private func file(_ league: LeagueID) -> URL {
+        directory.appendingPathComponent("\(league.rawValue).json")
+    }
+}

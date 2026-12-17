@@ -43,14 +43,11 @@ struct MatchesView: View {
         QueryScope(start: FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start,
                    competition: selectedCompetition)
     }
-    private var isRefreshingSnapshot: Bool {
-        !selectedSourceMissing && requestedScope == visibleScope &&
-        model.value != nil && model.isLoading
-    }
     var body: some View {
         VStack(spacing: 0) {
             dateTabs
             Divider()
+            GeometryReader { viewport in
             ScrollView {
                 LazyVStack(spacing: 12) {
                     competitionMenu
@@ -62,6 +59,9 @@ struct MatchesView: View {
                         fixtureCards.id(visibleScope)
                     }
                 }.frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 14)
+                    .frame(minHeight: viewport.size.height, alignment: .top)
+                    .background { dateSwipeSurface }
+            }
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .refreshable { await reload() }
@@ -91,6 +91,25 @@ struct MatchesView: View {
         }
     }
 
+    private var dateSwipeSurface: some View {
+        Color(uiColor: .systemGroupedBackground)
+            .contentShape(Rectangle())
+            .simultaneousGesture(dateSwipeGesture)
+            .accessibilityHidden(true)
+    }
+
+    private var dateSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 25).onEnded { drag in
+                let movement = drag.translation
+                guard abs(movement.width) >= 55, abs(movement.width) > abs(movement.height) * 1.65 else { return }
+                let next = selectedOffset + (movement.width < 0 ? 1 : -1)
+                guard FootballCalendar.matchDayOffsets.contains(next) else { return }
+                selectedOffset = next
+                datePage = Int((Double(next + 1) / 3).rounded(.down))
+                select?(nil)
+        }
+    }
+
     private var competitionMenu: some View {
         HStack {
             Menu {
@@ -110,10 +129,13 @@ struct MatchesView: View {
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
             }
             .accessibilityIdentifier("match-competition-filter")
-            Spacer(minLength: 2)
-            if isRefreshingSnapshot {
-                ScoreUpdateBadge(title: "更新中")
-            }
+            Color.clear
+                .frame(minWidth: 2, maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+                .simultaneousGesture(dateSwipeGesture)
+                .accessibilityElement()
+                .accessibilityLabel("左右滑动切换日期")
+                .accessibilityIdentifier("scores-date-swipe-space")
             if !selectedSourceMissing {
                 Button {
                     liveOnly.toggle()

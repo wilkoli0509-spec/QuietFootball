@@ -78,13 +78,11 @@ final class NativeAcceptanceTests: XCTestCase {
         wait(for: [XCTNSPredicateExpectation(predicate: backgrounded, object: app)], timeout: 6)
         app.activate()
         let refresh = app.descendants(matching: .any).matching(identifier: "score-refresh-in-place").firstMatch
-        XCTAssertTrue(refresh.waitForExistence(timeout: 4))
-        XCTAssertEqual(refresh.label, "更新中")
-        XCTAssertEqual(refresh.descendants(matching: .progressIndicator).count, 0)
+        XCTAssertFalse(refresh.exists)
         XCTAssertTrue(liveMatch.exists)
         XCTAssertFalse(skeleton.exists)
         capture("score-03-foreground-refresh")
-        XCTAssertTrue(refresh.waitForNonExistence(timeout: 22))
+        XCTAssertFalse(refresh.exists)
 
         // Date navigation never carries today's scoreboard into yesterday.
         app.buttons["昨天"].tap()
@@ -102,6 +100,7 @@ final class NativeAcceptanceTests: XCTestCase {
         releaseDetail.tap()
         XCTAssertTrue(skeleton.waitForNonExistence(timeout: 15))
         revealText("比赛事件")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "score-refresh-in-place").firstMatch.exists)
     }
 
     func testFollowingTeamFromMatchMovesItsGamesToTopWithoutDuplicates() {
@@ -152,6 +151,19 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["暂无进行中的比赛"].waitForExistence(timeout: 10))
         filter.tap()
         XCTAssertTrue(app.buttons["match-1010"].waitForExistence(timeout: 10))
+    }
+
+    func testBlankSpaceSwipesChangeDaysInBothDirections() {
+        launch()
+        let start = app.buttons["今天"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        let swipeSpace = app.descendants(matching: .any).matching(identifier: "scores-date-swipe-space").firstMatch
+        XCTAssertTrue(swipeSpace.waitForExistence(timeout: 5))
+        let origin = swipeSpace.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        origin.press(forDuration: 0.03, thenDragTo: origin.withOffset(CGVector(dx: -95, dy: 0)))
+        XCTAssertTrue(app.buttons["明天"].isSelected)
+        origin.press(forDuration: 0.03, thenDragTo: origin.withOffset(CGVector(dx: 95, dy: 0)))
+        XCTAssertTrue(start.isSelected)
     }
 
     func testMatchCalendarReturnsToTodayFromYesterday() {

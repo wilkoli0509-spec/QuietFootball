@@ -13,8 +13,8 @@ struct StandingsView: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
                         AsyncImage(url: model.value?.first?.competitionEmblem) { phase in
                             if let image = phase.image {
                                 image.resizable().scaledToFit()
@@ -22,17 +22,24 @@ struct StandingsView: View {
                                 Image(systemName: "shield.lefthalf.filled").foregroundStyle(.tint)
                             }
                         }
-                        .frame(width: 24, height: 24).accessibilityHidden(true)
-                        Text(dependencies.localization.league(leagueID)).font(.headline)
-                        if let season = model.value?.first?.seasonLabel {
-                            Text("\(season) 赛季").font(.subheadline)
+                        .frame(width: 40, height: 40).padding(8)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(dependencies.localization.league(leagueID)).font(.title2.bold())
+                            if let season = model.value?.first?.seasonLabel {
+                                Text("\(season) 赛季").font(.subheadline).foregroundStyle(.white.opacity(0.86))
+                            }
                         }
                         Spacer()
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(Color.accentColor.opacity(0.10))
+                    .foregroundStyle(.white)
+                    .padding(16)
+                    .background(LinearGradient(colors: [leagueColor, leagueColor.opacity(0.78)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: RoundedRectangle(cornerRadius: 18))
                     if dependencies.isDemo { MockNotice() }
-                    if let message = model.errorMessage {
+                    if let message = model.errorMessage, model.value?.isEmpty != false {
                         ErrorRow(message: message) { Task { await reload() } }.padding(12)
                     }
                     if let rows = model.value, !rows.isEmpty {
@@ -48,17 +55,19 @@ struct StandingsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        Divider()
-                        table(rows, width: width)
+                        table(rows, width: width - 20)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground),
+                                        in: RoundedRectangle(cornerRadius: 14))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
                     } else if model.errorMessage == nil {
                         LoadingOrEmpty(loading: model.isLoading, title: "暂无积分榜", message: "稍后下拉刷新")
                     }
-                }
+                }.padding(.horizontal, 10).padding(.vertical, 12)
             }
             .accessibilityIdentifier("standings-scroll")
-            .refreshable { await reload() }
+            .refreshable { await reload(force: true) }
         }
-        .background(Color(uiColor: .systemBackground))
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("积分榜")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: leagueID) { await reload(clear: true) }
@@ -81,7 +90,10 @@ struct StandingsView: View {
             ForEach(rows) { row in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 0) {
-                        Text("\(row.rank)").foregroundStyle(.secondary).frame(minWidth: 28 * scale)
+                        Text("\(row.rank)")
+                            .fontWeight(row.rank == 1 ? .bold : .regular)
+                            .foregroundStyle(row.rank == 1 ? leagueColor : .secondary)
+                            .frame(width: 28 * scale)
                         TeamCrest(team: row.team)
                         Text(dependencies.localization.team(row.team.name))
                             .padding(.leading, 4)
@@ -93,8 +105,8 @@ struct StandingsView: View {
                     }
                 }
                 .font(.subheadline).monospacedDigit()
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .padding(.horizontal, 8).padding(.vertical, 7)
+                .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("第\(row.rank)名，\(dependencies.localization.team(row.team.name))")
                 .accessibilityValue(record(row))
@@ -116,6 +128,7 @@ struct StandingsView: View {
         }
         cell("净胜", row.map { difference($0.goalDifference) }, width: 31 * scale)
         cell("积分", row.map { String($0.points) }, width: 30 * scale).fontWeight(.bold)
+            .foregroundStyle(row == nil ? Color.secondary : Color.accentColor)
     }
 
     private func cell(_ heading: String, _ value: String?, width: CGFloat) -> some View {
@@ -140,8 +153,26 @@ struct StandingsView: View {
         return parts.joined(separator: "，")
     }
 
-    private func reload(clear: Bool = false) async {
-        await model.load(clear: clear) { try await dependencies.provider.standings(for: leagueID) }
+    private var leagueColor: Color {
+        switch leagueID {
+        case .premierLeague: Color(red: 0.30, green: 0.13, blue: 0.43)
+        case .laLiga: Color(red: 0.12, green: 0.34, blue: 0.67)
+        case .bundesliga: Color(red: 0.62, green: 0.12, blue: 0.19)
+        case .serieA: Color(red: 0.11, green: 0.22, blue: 0.54)
+        case .ligue1: Color(red: 0.13, green: 0.34, blue: 0.36)
+        default: Color(red: 0.17, green: 0.26, blue: 0.43)
+        }
+    }
+
+    private func reload(clear: Bool = false, force: Bool = false) async {
+        if dependencies.isDemo {
+            await model.load(clear: clear) { try await dependencies.provider.standings(for: leagueID) }
+            return
+        }
+        let cache = dependencies.standingsCache
+        await model.load(clear: clear, cached: { cache.rows(leagueID) }, retryAfter: .seconds(8)) {
+            try await cache.refresh(leagueID, provider: dependencies.provider, force: force)
+        }
     }
 }
 
