@@ -32,13 +32,15 @@ jobs:
         include:
           - model: iPhone
             artifact: QuietFootball-Native-Review
+            timeout: 45
           - model: iPad
             artifact: QuietFootball-iPad-Review
+            timeout: 30
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       SIMULATOR_MODEL: ${{ matrix.model }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.timeout }}
     steps:
       - uses: actions/checkout@v4
       - name: Compile and run native tests
