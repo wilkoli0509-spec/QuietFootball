@@ -18,6 +18,7 @@ extension LeagueID {
 enum FootballDataV4 {
     struct Competition: Decodable {
         let code: String
+        let emblem: String?
         var league: LeagueID? { LeagueID.footballDataCompetitions.first { $0.competitionCode == code } }
     }
 
@@ -167,14 +168,27 @@ enum FootballDataV4 {
     struct Teams: Decodable { let competition: Competition; let teams: [Club] }
 
     struct Standings: Decodable {
+        struct Season: Decodable {
+            let startDate, endDate: String?
+            var label: String? {
+                guard let start = startDate.flatMap({ Int($0.prefix(4)) }),
+                      let end = endDate.flatMap({ Int($0.prefix(4)) }),
+                      end == start || end == start + 1 else { return nil }
+                return start == end ? String(start) : "\(start)/\(String(end).suffix(2))"
+            }
+        }
+        let season: Season?
         struct Group: Decodable {
             struct Row: Decodable {
                 let position, playedGames, won, draw, lost, goalDifference, points: Int
                 let team: Club
-                func standing(in league: LeagueID) -> Standing? {
+                let goalsFor, goalsAgainst: Int?
+                func standing(in league: LeagueID, season: String? = nil, emblem: URL? = nil) -> Standing? {
                     guard let club = team.team(in: league) else { return nil }
                     return Standing(rank: position, team: club, played: playedGames, won: won, drawn: draw,
-                                    lost: lost, goalDifference: goalDifference, points: points)
+                                    lost: lost, goalDifference: goalDifference, points: points,
+                                    goalsFor: goalsFor, goalsAgainst: goalsAgainst, seasonLabel: season,
+                                    competitionEmblem: emblem)
                 }
             }
             let type: String

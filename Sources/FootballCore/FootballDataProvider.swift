@@ -40,6 +40,11 @@ public enum FootballCalendar {
         let end = calendar.date(byAdding: .day, value: 1, to: start)!
         return DateInterval(start: start, end: end)
     }
+    // All three visible days share a single provider query anchored to Beijing today.
+    public static func nearbyMatchDays(relativeTo now: Date) -> DateInterval {
+        DateInterval(start: day(offset: -1, relativeTo: now).start,
+                     end: day(offset: 1, relativeTo: now).end)
+    }
     public static let matchDayOffsets = -90...90
 
     public static func matchDayOffset(from now: Date, to date: Date) -> Int {

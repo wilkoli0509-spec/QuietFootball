@@ -31,14 +31,20 @@ struct FollowingView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     if !favorites.teamIDs.isEmpty {
-                        HStack(spacing: 8) {
-                            Image(systemName: "star.fill").foregroundStyle(Color.accentColor)
-                            Text("已关注 \(favorites.teamIDs.count) 支球队").font(.subheadline.weight(.semibold))
-                                .accessibilityIdentifier("following-local-count")
-                            Spacer()
+                        Button { showTeams = true } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "star.fill").foregroundStyle(Color.accentColor)
+                                Text("已关注 \(favorites.teamIDs.count) 支球队").font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(12)
+                            .background(.background, in: RoundedRectangle(cornerRadius: 14))
                         }
-                        .padding(12)
-                        .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("已关注 \(favorites.teamIDs.count) 支球队")
+                        .accessibilityHint("管理球队")
+                        .accessibilityIdentifier("following-manage-local")
                     }
                     if !favorites.teamIDs.isEmpty, let message = model.errorMessage {
                         ErrorRow(message: message) { Task { await reload(refresh: true) } }
@@ -61,6 +67,7 @@ struct FollowingView: View {
                                     MatchRow(match: match, localization: dependencies.localization, showDate: true)
                                         .foregroundStyle(.primary)
                                 }.buttonStyle(.plain)
+                                .accessibilityIdentifier("following-match-\(match.id)")
                             }
                         }.padding(.horizontal, 10)
                         .background(.background, in: RoundedRectangle(cornerRadius: 14))
@@ -76,7 +83,7 @@ struct FollowingView: View {
                 }.padding().animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
             }.background(Color(uiColor: .systemGroupedBackground)).refreshable { await reload(refresh: true) }
         }
-        .navigationTitle("关注").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("关注球队").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("管理球队") { showTeams = true } }
         .sheet(isPresented: $showTeams) {
             NavigationStack { TeamSelectionView(dependencies: dependencies, favorites: favorites) }
@@ -119,15 +126,15 @@ struct FollowingView: View {
         let canKeepRows = model.value?.contains(where: { Self.belongs($0, to: ids, in: window) }) ?? false
         let clear = lastQuery != query && !canKeepRows
         lastQuery = query
-        let demo = dependencies.isDemo
+        let cache = dependencies.followingCache
         let cacheKey = matchesCacheKey
         let provider = dependencies.provider
         let readSnapshot: (() async -> [FootballMatch]?)?
-        if !demo && (clear || model.value == nil) {
+        if let cache, clear || model.value == nil {
             readSnapshot = {
                 let now = Date()
-                if let snapshot = await FollowingDiskCache.shared.read(FollowingMatches.self, key: cacheKey,
-                                                                         maxAge: 24 * 3600) {
+                if let snapshot = await cache.read(FollowingMatches.self, key: cacheKey,
+                                                   maxAge: 24 * 3600) {
                     let rows = snapshot.matches.filter { Self.belongs($0, to: ids, in: window) &&
                         !ScoreRefreshPolicy.needsResultRefresh($0, now: now) }
                     if !rows.isEmpty { return rows }
@@ -147,18 +154,19 @@ struct FollowingView: View {
                     .filter { seen.insert($0.id).inserted }
             }
         } else { readSnapshot = nil }
-        await model.load(clear: clear, cached: readSnapshot) {
+        let requestedAt = Date()
+        await model.load(clear: clear, cached: readSnapshot, retryAfter: .seconds(12)) {
             let rows: [FootballMatch]
             if refresh { rows = try await provider.refreshMatches(in: window, teamIDs: ids) }
             else { rows = try await provider.matches(in: window, teamIDs: ids) }
             try Task.checkCancellation()
-            if !demo {
+            if let cache {
                 let savedAt = Date()
                 let keep = rows.filter { !ScoreRefreshPolicy.needsResultRefresh($0, now: savedAt) }
                 // Unresolved-only responses are not confirmed empty snapshots.
                 if !keep.isEmpty || rows.isEmpty {
                     let snapshot = FollowingMatches(ids: ids, matches: keep)
-                    Task { await FollowingDiskCache.shared.write(snapshot, key: cacheKey, at: savedAt) }
+                    await cache.write(snapshot, key: cacheKey, at: requestedAt)
                 }
             }
             return rows
@@ -178,7 +186,11 @@ struct TeamSelectionView: View {
             if let teams = model.value {
                 if model.isLoading { ScoreUpdateBadge(title: "正在更新球队名单") }
                 let filtered = dependencies.localization.filterTeams(teams, matching: query)
-                if filtered.isEmpty { ContentUnavailableView.search(text: query) }
+                if teams.isEmpty {
+                    ContentUnavailableView("暂无球队名单", systemImage: "person.3",
+                                           description: Text("稍后再试"))
+                    Button("重新加载名单") { Task { await reload() } }
+                } else if filtered.isEmpty { ContentUnavailableView.search(text: query) }
                 ForEach(LeagueID.allCases) { league in
                     let group = filtered.filter { $0.leagueID == league }
                     if !group.isEmpty {
@@ -205,26 +217,38 @@ struct TeamSelectionView: View {
         .task { await reload() }
     }
     private func reload() async {
-        let demo = dependencies.isDemo
+        let cache = dependencies.followingCache
         let provider = dependencies.provider
         let cacheKey = dependencies.hasChinaFeed ? "teams-china" : "teams-europe"
         let cached: (() async -> [Team]?)?
-        if demo || model.value != nil { cached = nil }
-        else {
+        if let cache, model.value == nil {
             cached = {
-                if let directory = await FollowingDiskCache.shared.read([Team].self, key: cacheKey,
-                                                                        maxAge: 7 * 86_400), !directory.isEmpty {
+                if let directory = await cache.read([Team].self, key: cacheKey,
+                                                    maxAge: 7 * 86_400), !directory.isEmpty {
                     return directory
                 }
-                return await provider.cachedTeams()
+                if let teams = await provider.cachedTeams(), !teams.isEmpty { return teams }
+                // The matches tab may be warm before the user ever opens the directory.
+                var known = Set<Int>()
+                var clubs: [Team] = []
+                let now = Date()
+                for offset in [0, -1, 1] {
+                    let day = FootballCalendar.day(offset: offset, relativeTo: now)
+                    for match in await provider.cachedMatches(on: day) ?? [] {
+                        for team in [match.home, match.away] where known.insert(team.id).inserted {
+                            clubs.append(team)
+                        }
+                    }
+                }
+                return clubs.isEmpty ? nil : clubs
             }
-        }
-        await model.load(cached: cached) {
+        } else { cached = nil }
+        let requestedAt = Date()
+        await model.load(cached: cached, retryAfter: .seconds(12)) {
             let teams = try await provider.teams()
             try Task.checkCancellation()
-            if !demo && !teams.isEmpty {
-                let savedAt = Date()
-                Task { await FollowingDiskCache.shared.write(teams, key: cacheKey, at: savedAt) }
+            if let cache, !teams.isEmpty {
+                await cache.write(teams, key: cacheKey, at: requestedAt)
             }
             return teams
         }
@@ -240,7 +264,7 @@ private struct FollowingMatches: Codable, Sendable {
     let matches: [FootballMatch]
 }
 
-private actor FollowingDiskCache {
+actor FollowingDiskCache {
     static let shared = FollowingDiskCache()
 
     private struct Snapshot<Value: Codable & Sendable>: Codable, Sendable {
@@ -248,8 +272,11 @@ private actor FollowingDiskCache {
         let value: Value
     }
 
-    private let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
-        .first?.appendingPathComponent("quietfootball-following-v1", isDirectory: true)
+    private let root: URL?
+    init(directory: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+        .first?.appendingPathComponent("quietfootball-following-v1", isDirectory: true)) {
+        root = directory
+    }
     private var memory: [String: Data] = [:]
     private var writeTimes: [String: Date] = [:]
 

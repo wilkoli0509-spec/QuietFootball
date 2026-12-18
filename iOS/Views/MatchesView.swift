@@ -43,14 +43,11 @@ struct MatchesView: View {
         QueryScope(start: FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start,
                    competition: selectedCompetition)
     }
-    private var isRefreshingSnapshot: Bool {
-        !selectedSourceMissing && requestedScope == visibleScope &&
-        model.value != nil && model.isLoading
-    }
     var body: some View {
         VStack(spacing: 0) {
             dateTabs
             Divider()
+            GeometryReader { viewport in
             ScrollView {
                 LazyVStack(spacing: 12) {
                     competitionMenu
@@ -62,11 +59,14 @@ struct MatchesView: View {
                         fixtureCards.id(visibleScope)
                     }
                 }.frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 14)
+                    .frame(minHeight: viewport.size.height, alignment: .top)
+                    .background { dateSwipeSurface }
+            }
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .refreshable { await reload() }
         }
-        .navigationTitle("比赛")
+        .navigationTitle("比分")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showCalendar) { matchCalendar }
         .onAppear { isVisible = true }
@@ -74,7 +74,9 @@ struct MatchesView: View {
         .onChange(of: selectedCompetition) { select?(nil) }
         .task(id: taskKey) {
             guard isActive, isVisible, scenePhase == .active, !selectedSourceMissing else { return }
-            await reload(refresh: selectedOffset <= 0)
+            // Recent dates share one cacheable window. Older dates still recheck
+            // a source that might have missed full time at the last visit.
+            await reload(refresh: selectedOffset < -1)
             guard !dependencies.isDemo else { return }
             while !Task.isCancelled {
                 let now = Date()
@@ -86,6 +88,25 @@ struct MatchesView: View {
                 guard !Task.isCancelled else { return }
                 await reload(showCache: false)
             }
+        }
+    }
+
+    private var dateSwipeSurface: some View {
+        Color(uiColor: .systemGroupedBackground)
+            .contentShape(Rectangle())
+            .simultaneousGesture(dateSwipeGesture)
+            .accessibilityHidden(true)
+    }
+
+    private var dateSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 25).onEnded { drag in
+                let movement = drag.translation
+                guard abs(movement.width) >= 55, abs(movement.width) > abs(movement.height) * 1.65 else { return }
+                let next = selectedOffset + (movement.width < 0 ? 1 : -1)
+                guard FootballCalendar.matchDayOffsets.contains(next) else { return }
+                selectedOffset = next
+                datePage = Int((Double(next + 1) / 3).rounded(.down))
+                select?(nil)
         }
     }
 
@@ -103,15 +124,24 @@ struct MatchesView: View {
                 Label(selectedCompetition.map { dependencies.localization.league($0) } ?? "全部赛事",
                       systemImage: "line.3.horizontal.decrease.circle")
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .minimumScaleFactor(0.75)
                     .padding(.vertical, 7)
                     .padding(.horizontal, 10)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
+            .layoutPriority(1)
             .accessibilityIdentifier("match-competition-filter")
-            Spacer(minLength: 2)
-            if isRefreshingSnapshot {
-                ScoreUpdateBadge(title: "更新中")
-            }
+            Color.clear
+                .frame(minWidth: 2, maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+                .simultaneousGesture(dateSwipeGesture)
+                .accessibilityElement()
+                .accessibilityLabel("左右滑动切换日期")
+                .accessibilityIdentifier("scores-date-swipe-space")
             if !selectedSourceMissing {
                 Button {
                     liveOnly.toggle()
@@ -123,10 +153,14 @@ struct MatchesView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .padding(.horizontal, 8).frame(minHeight: 44)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(liveOnly ? Color(uiColor: .systemGreen) : .primary)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .layoutPriority(1)
                 .accessibilityLabel("只看进行中的比赛")
+                .accessibilityValue(liveOnly ? "已开启" : "已关闭")
                 .accessibilityAddTraits(liveOnly ? .isSelected : [])
                 .accessibilityIdentifier("match-live-filter")
             }
@@ -175,7 +209,7 @@ struct MatchesView: View {
                 ForEach(LeagueID.allCases) { league in
                     let allInLeague = displayed.filter { $0.leagueID == league }
                     let remaining = allInLeague.filter { !preferredIDs.contains($0.id) }
-                    if !remaining.isEmpty || (!allInLeague.isEmpty && league.hasStandings) {
+                    if !remaining.isEmpty {
                         leagueCard(league, matches: remaining).transition(.opacity)
                     }
                 }
@@ -319,15 +353,7 @@ struct MatchesView: View {
     private func leagueCard(_ league: LeagueID, matches: [FootballMatch]) -> some View {
         let name = dependencies.localization.league(league)
         return VStack(spacing: 0) {
-            if league.hasStandings {
-                FootballLink(destination: .standings(league), select: select) {
-                    leagueHeading(name, hasStandings: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(name)积分榜")
-            } else {
-                leagueHeading(name, hasStandings: false)
-            }
+            leagueHeading(name)
             if !matches.isEmpty {
                 Divider()
                 fixtureRows(matches, showsLeague: false)
@@ -371,14 +397,10 @@ struct MatchesView: View {
         }
     }
 
-    private func leagueHeading(_ name: String, hasStandings: Bool) -> some View {
+    private func leagueHeading(_ name: String) -> some View {
         HStack(spacing: 4) {
             Text(name).font(.headline.bold()).foregroundStyle(.primary)
             Spacer()
-            if hasStandings {
-                Text("积分榜").font(.caption).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            }
         }
         .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
     }
@@ -399,8 +421,21 @@ struct MatchesView: View {
                 return cached?.filter { competition == nil || $0.leagueID == competition }
             }
         } else { loadCache = nil }
-        await model.load(clear: clear, cached: loadCache) {
+        let anchor = dayAnchor
+        let useNearbyWindow = showCache && !refresh && (-1...1).contains(selectedOffset)
+        let retryAfter: Duration?
+        #if DEBUG
+        // XCTest’s slow-score gate must survive variable simulator launch/AX time.
+        // Normal builds retain the eight-second recovery path.
+        retryAfter = dependencies.uiScoreFixtureGate == nil ? .seconds(8) : nil
+        #else
+        retryAfter = .seconds(8)
+        #endif
+        await model.load(clear: clear, cached: loadCache, retryAfter: retryAfter) {
             if let combined = provider as? CompetitionFootballProvider {
+                if useNearbyWindow {
+                    return try await combined.browseMatchDay(interval, relativeTo: anchor, competition: competition)
+                }
                 return try await combined.query(in: interval, competition: competition, fresh: refresh)
             }
             let matches: [FootballMatch]

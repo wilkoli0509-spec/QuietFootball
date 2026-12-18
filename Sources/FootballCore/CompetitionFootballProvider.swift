@@ -28,6 +28,15 @@ public struct CompetitionFootballProvider: FootballDataProvider {
         try await query(in: interval, teamIDs: teamIDs, competition: nil, fresh: true)
     }
 
+    public func browseMatchDay(_ day: DateInterval, relativeTo now: Date, competition: LeagueID?) async throws -> [FootballMatch] {
+        if let source = europe as? FootballDataOrgProvider,
+           competition?.isChinaCompetition != true, competition != nil || china == nil {
+            let rows = try await source.browseMatchDay(day, relativeTo: now)
+            return rows.filter { competition == nil || $0.leagueID == competition }
+        }
+        return try await query(in: day, competition: competition, fresh: false)
+    }
+
     public func query(in interval: DateInterval, teamIDs: Set<Int>? = nil,
                       competition: LeagueID?, fresh: Bool) async throws -> [FootballMatch] {
         let europeanIDs = teamIDs.map { Set($0.filter { !ChinaFootballProvider.ownsTeamID($0) }) }

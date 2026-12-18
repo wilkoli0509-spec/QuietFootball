@@ -41,7 +41,14 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
                 # On iPhone, prefer a standard simulator. The Duo test daemon
                 # timed out during app relaunch; explicit model selection still works.
                 standard = model != "iPhone" or "Duo" not in device["name"]
-                items.append((standard, major == sdk_major, major, device["name"], device["udid"]))
+                # Exercise narrow standings columns on the smallest available phone.
+                name = device["name"]
+                compact = 0
+                if model == "iPhone":
+                    if " SE" in name or " mini" in name: compact = 3
+                    elif re.search(r"\d+e$", name): compact = 2
+                    elif not any(s in name for s in ("Max", "Plus", "Air", "Duo")): compact = 1
+                items.append((standard, compact, major == sdk_major, major, name, device["udid"]))
 if not items:
     sys.exit("请先安装 iOS 17+ 的 对应设备的模拟器运行时。")
 print(sorted(items, reverse=True)[0][-1])
