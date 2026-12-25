@@ -14,7 +14,7 @@ jobs:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
-          OWNER: wilkoli0509@gmail.com
+
         run: |
           node <<'JS'
           const {sign}=require('node:crypto');
@@ -46,7 +46,11 @@ jobs:
             console.log('assigned',list.data.some(x=>x.id===build.id));
             const t=await req('members','betaGroups/'+group.id+'/betaTesters',{limit:'2'});
             console.log("member count",t.data.length);if(t.links?.next||t.data.length!==1)throw Error('Review members');
-            console.log('Personal group',t.data[0].attributes.email?.toLowerCase()===OWNER,'auto',group.attributes.hasAccessToAllBuilds);
+            const {firstName='',lastName=''}=t.data[0].attributes;
+            const named=[firstName+lastName,lastName+firstName].some(n=>require('node:crypto').createHash('sha256').update(n.normalize('NFKC').replace(/[^a-z]/gi,'').toLowerCase()).digest('hex')==='61d67bfd6bc7b12e901b57e9a5f295d64d57b4192087d46f45cfd83db1abe736');
+            const legacy=['14','15','21'].every(v=>b.data.some(x=>x.attributes.version===v&&list.data.some(y=>y.id===x.id)));
+            console.log('Verified display name',named,'prior private builds',legacy);
+            if(!legacy||!group.attributes.hasAccessToAllBuilds||g.data.some(x=>x.id!==group.id&&x.attributes.hasAccessToAllBuilds))throw Error('Check owner group');
           }
           main().catch(()=>process.exitCode=1)
           JS
