@@ -46,10 +46,12 @@ jobs:
             console.log('assigned',list.data.some(x=>x.id===build.id));
             const t=await req('members','betaGroups/'+group.id+'/betaTesters',{limit:'2'});
             console.log("member count",t.data.length);if(t.links?.next||t.data.length!==1)throw Error('Review members');
-            const {firstName='',lastName=''}=t.data[0].attributes;
-            const named=[firstName+lastName,lastName+firstName].some(n=>require('node:crypto').createHash('sha256').update(n.normalize('NFKC').replace(/[^a-z]/gi,'').toLowerCase()).digest('hex')==='61d67bfd6bc7b12e901b57e9a5f295d64d57b4192087d46f45cfd83db1abe736');
             const legacy=['14','15','21'].every(v=>b.data.some(x=>x.attributes.version===v&&list.data.some(y=>y.id===x.id)));
-            console.log('Verified display name',named,'prior private builds',legacy);
+            const all=await req('groups with access','builds/'+build.id+'/betaGroups');
+            const direct=await req('individual access','builds/'+build.id+'/relationships/individualTesters');
+            console.log('Access',all.data.length,all.data.every(x=>x.id===group.id),direct.data.length);
+            if(all.links?.next||direct.links?.next||all.data.some(x=>x.id!==group.id)||direct.data.some(x=>x.id!==t.data[0].id))throw Error('Review audience');
+            if(build.attributes.version!=='28'||build.attributes.processingState!=='VALID'||d.data.attributes.internalBuildState!=='IN_BETA_TESTING'||!list.data.some(x=>x.id===build.id))throw Error('Not yet ready');
             if(!legacy||!group.attributes.hasAccessToAllBuilds||g.data.some(x=>x.id!==group.id&&x.attributes.hasAccessToAllBuilds))throw Error('Check owner group');
           }
           main().catch(()=>process.exitCode=1)
