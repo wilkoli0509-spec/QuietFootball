@@ -2,7 +2,7 @@ name: Check personal TestFlight availability
 on:
   push:
     branches: ['ops/owner-check-9ee57c1']
-  workflow_dispatch:
+    paths: ['.github/workflows/testflight.yml']
 permissions: {}
 jobs:
   check:
@@ -36,10 +36,16 @@ jobs:
             const b=await req('builds','builds',{'filter[app]':app,sort:'-uploadedDate',limit:'5',include:'preReleaseVersion'});
             console.log('Recent versions',b.data.map(x=>[x.attributes.version,x.attributes.processingState,x.attributes.usesNonExemptEncryption,b.included.find(y=>y.id===x.relationships.preReleaseVersion.data.id)?.attributes.version]));
             const g=await req('groups','betaGroups',{'filter[app]':app});
-            if(g.links?.next||g.data.length!==1||!g.data[0].attributes.isInternalGroup)throw Error('Review groups');
-            const group=g.data[0];
+            console.log("groups",g.data.length,g.data.filter(x=>x.attributes.isInternalGroup).length);if(g.links?.next||g.data.filter(x=>x.attributes.isInternalGroup).length!==1)throw Error('Review groups');
+            console.log('Groups',g.data.map(x=>[x.attributes.isInternalGroup,x.attributes.hasAccessToAllBuilds]));
+            const group=g.data.find(x=>x.attributes.isInternalGroup);
+            const build=b.data[0];
+            const d=await req('beta','builds/'+build.id+'/buildBetaDetail');
+            console.log('state',d.data.attributes.internalBuildState);
+            const list=await req('assigned','betaGroups/'+group.id+'/relationships/builds',{limit:'200'});
+            console.log('assigned',list.data.some(x=>x.id===build.id));
             const t=await req('members','betaGroups/'+group.id+'/betaTesters',{limit:'2'});
-            if(t.links?.next||t.data.length!==1)throw Error('Review members');
+            console.log("member count",t.data.length);if(t.links?.next||t.data.length!==1)throw Error('Review members');
             console.log('Personal group',t.data[0].attributes.email?.toLowerCase()===OWNER,'auto',group.attributes.hasAccessToAllBuilds);
           }
           main().catch(()=>process.exitCode=1)
