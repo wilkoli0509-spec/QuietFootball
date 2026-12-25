@@ -42,26 +42,9 @@ jobs:
             const list=await req('assigned',path+'/relationships/builds',{limit:'200'});
             const assigned=x=>list.data.some(y=>x.id===y.id);
             console.log('RESULT',JSON.stringify({members:members.data.length,publicLink:group.attributes.publicLinkEnabled,versions:b.data.filter((x,i)=>i<2||assigned(x)).map(x=>[x.attributes.version,x.attributes.buildAudienceType,x.attributes.processingState,assigned(x),b.included?.find(y=>y.id===x.relationships.buildBetaDetail.data.id)?.attributes.externalBuildState])}));
-            if(!group.attributes.publicLinkEnabled||!group.attributes.publicLinkLimitEnabled||group.attributes.publicLinkLimit!==10||list.links?.next||members.links?.next||members.data.length!==2||!b.data.some(x=>x.attributes.version==='13'&&assigned(x)))throw Error();
-            const build=b.data.find(x=>x.attributes.version==='35');
-            if(!build||build.attributes.processingState!=='VALID'||build.attributes.buildAudienceType!=='APP_STORE_ELIGIBLE'||build.attributes.usesNonExemptEncryption!==false)throw Error();
-            const relation={data:{type:'builds',id:build.id}},bp='builds/'+build.id;
-            const d=await req('details',bp+'/buildBetaDetail');
-            const notes=await req('localizations',bp+'/betaBuildLocalizations');
-            const loc=notes.data.find(x=>x.attributes.locale==='zh-Hans');
-            const whatsNew='请重点体验新版积分榜的精简和完整视图、英超分区标记、比分页左右滑动换日和关注球队加载速度。遇到比分或比赛状态异常时，请附上比赛名称、日期和截图。';
-            if(!loc||!loc.attributes.whatsNew){
-              const payload={type:'betaBuildLocalizations',attributes:{whatsNew}};
-              if(loc)payload.id=loc.id;else {payload.attributes.locale='zh-Hans';payload.relationships={build:relation}}
-              if(!await req('Chinese test notes','betaBuildLocalizations'+(loc?'/'+loc.id:''),{},loc?'PATCH':'POST',{data:payload}))throw Error();
-            }
-            if(!d.data.attributes.autoNotifyEnabled&&!await req('automatic tester notification','buildBetaDetails/'+d.data.id,{},'PATCH',{data:{type:'buildBetaDetails',id:d.data.id,attributes:{autoNotifyEnabled:true}}}))throw Error();
-            if(!assigned(build)&&!await req('assign original group',path+'/relationships/builds',{},'POST',{data:[relation.data]}))throw Error();
-            const status=async()=> (await req('status',bp+'/buildBetaDetail')).data.attributes;
-            const now=await status();
-            if(now.externalBuildState==='READY_FOR_BETA_SUBMISSION')await req('TestFlight review','betaAppReviewSubmissions',{},'POST',{data:{type:'betaAppReviewSubmissions',relationships:{build:relation}}});
-            const after=await req('verify group',path+'/relationships/builds',{limit:'200'});
-            console.log('RESULT',JSON.stringify({assigned:after.data.some(x=>x.id===build.id),state:await status()}));
+            const old=b.data.find(x=>x.attributes.version==='13'&&assigned(x));
+            const langs=await req('notes','builds/'+old.id+'/betaBuildLocalizations');
+            console.log('RESULT',JSON.stringify({limit:group.attributes.publicLinkLimit,limited:group.attributes.publicLinkLimitEnabled,locales:langs?.data.map(x=>x.attributes.locale)}));
           }
           main().catch(()=>process.exitCode=1)
           JS
