@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upload:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Check Apple inventory
@@ -61,6 +61,15 @@ jobs:
           ref: 50b00b1ade46126ca96280dc080921443b0d1132
       - name: Verify tested revision
         run: test "$(git rev-parse HEAD)" = "50b00b1ade46126ca96280dc080921443b0d1132"
+      - name: Select recent stable Xcode
+        run: |
+          developer=$(python3 - <<'PY'
+          import re,glob
+          paths=glob.glob('/Applications/Xcode_*.app')
+          print(max((tuple(map(int,m.group(1).split('.'))),p) for p in paths if (m:=re.fullmatch(r'/Applications/Xcode_([0-9.]+)\.app',p)))[1]+'/Contents/Developer')
+          PY
+          )
+          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
       - name: Check required configuration
         env:
           BUNDLE_ID: com.wilkoli0509spec.quietfootball
