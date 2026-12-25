@@ -6,25 +6,18 @@ permissions:
   contents: read
 jobs:
   iphone:
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 42
     env:
       SIMULATOR_MODEL: iPhone
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 9ee57c18d58c40bb17300253dd13fed5576b4c0b
+          ref: 50b00b1ade46126ca96280dc080921443b0d1132
           persist-credentials: false
       - name: Run full suite with per-test limits
         run: |
-          xcodebuild -version\n          xcrun simctl list devices available\n          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('Scripts/verify_macos.sh')
-          s=p.read_text()
-          assert s.count('-parallel-testing-enabled NO')==1
-          p.write_text(s.replace('-parallel-testing-enabled NO','-parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240'))
-          PY
-          bash Scripts/verify_macos.sh
+          xcodebuild -version\n          xcrun simctl list devices available\n          bash Scripts/verify_macos.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
