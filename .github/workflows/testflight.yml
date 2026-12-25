@@ -139,7 +139,7 @@ jobs:
             -authenticationKeyPath "$key_path" -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER_ID" \
             "DEVELOPMENT_TEAM=$TEAM_ID" "PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE_ID" \
-            "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER" INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO archive
+            "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER" INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/QuietFootball.xcarchive" \
             -exportPath "$RUNNER_TEMP/QuietFootball-export" \
