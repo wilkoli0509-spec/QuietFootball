@@ -26,9 +26,11 @@ python3 Scripts/validate_structure.py
 swift test
 if [[ -z "${SIMULATOR_ID:-}" ]]; then
     SDK_MAJOR="$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)"
+    xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball -showdestinations > TestResults/destinations.txt
     SIMULATOR_ID="$(xcrun simctl list devices available -j | python3 -c '
 import json, os, re, sys
 sdk_major = int(sys.argv[1])
+destinations = {line.split("id:", 1)[1].split(",")[0].strip() for line in open("TestResults/destinations.txt") if "platform:iOS Simulator" in line and "id:" in line and "error:" not in line}
 items = []
 for runtime, devices in json.load(sys.stdin)["devices"].items():
     version = re.search(r"iOS-(\d+)", runtime)
@@ -36,7 +38,7 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
         for device in devices:
             model = os.environ.get("SIMULATOR_MODEL", "iPhone")
             matches = device["name"].startswith(model) if model in ("iPhone", "iPad") else device["name"] == model
-            if device.get("isAvailable") and matches:
+            if device.get("isAvailable") and matches and device["udid"] in destinations:
                 major = int(version.group(1))
                 # On iPhone, prefer a standard simulator. The Duo test daemon
                 # timed out during app relaunch; explicit model selection still works.
@@ -48,7 +50,7 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
                     if " SE" in name or " mini" in name: compact = 3
                     elif re.search(r"\d+e$", name): compact = 2
                     elif not any(s in name for s in ("Max", "Plus", "Air", "Duo")): compact = 1
-                items.append((standard, compact, major == sdk_major, major, name, device["udid"]))
+                items.append((standard, major == sdk_major, name in ("iPhone 17", "iPhone 16"), compact, major, name, device["udid"]))
 if not items:
     sys.exit("请先安装 iOS 17+ 的 对应设备的模拟器运行时。")
 print(sorted(items, reverse=True)[0][-1])
@@ -57,19 +59,14 @@ fi
 xcrun simctl list devices available | grep -F "$SIMULATOR_ID"
 printf 'Simulator: %s\n' "$SIMULATOR_ID"
 phase="模拟器启动"
-xcrun simctl boot "$SIMULATOR_ID" || true
-xcrun simctl bootstatus "$SIMULATOR_ID" -b
-phase="原生 App 编译"
-xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball \
-    -destination "platform=iOS Simulator,id=${SIMULATOR_ID}" \
-    -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build
-phase="原生单元测试与页面验收测试"
+# Let the test action build and boot its own compatible simulator.
+phase="原生编译、单元测试与页面验收测试"
 result_path="TestResults/Native-$(date +%Y%m%d-%H%M%S).xcresult"
 test_exit=0
 xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball \
     -destination "platform=iOS Simulator,id=${SIMULATOR_ID}" \
     -derivedDataPath DerivedData -resultBundlePath "$result_path" \
-    -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test || test_exit=$?
+    -destination-timeout 90 -test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240 -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test || test_exit=$?
 # Xcode 16+ offers an attachment export command. Preserve xcresult even if export is unavailable.
 if [[ -d "$result_path" ]]; then
     if xcrun xcresulttool export attachments --help >/dev/null 2>&1; then
