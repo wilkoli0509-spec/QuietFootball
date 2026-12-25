@@ -6,10 +6,9 @@ permissions:
   contents: read
 jobs:
   iphone:
-    runs-on: xcode-27
+    runs-on: macos-latest
     timeout-minutes: 42
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       SIMULATOR_MODEL: iPhone
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +17,7 @@ jobs:
           persist-credentials: false
       - name: Run full suite with per-test limits
         run: |
-          python3 - <<'PY'
+          xcodebuild -version\n          xcrun simctl list devices available\n          python3 - <<'PY'
           from pathlib import Path
           p=Path('Scripts/verify_macos.sh')
           s=p.read_text()
