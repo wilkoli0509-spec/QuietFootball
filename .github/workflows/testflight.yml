@@ -47,7 +47,12 @@ jobs:
             const t=await req('members','betaGroups/'+group.id+'/betaTesters',{limit:'2'});
             console.log("member count",t.data.length);if(t.links?.next||t.data.length!==1)throw Error('Review members');
             const legacy=['14','15','21'].every(v=>b.data.some(x=>x.attributes.version===v&&list.data.some(y=>y.id===x.id)));
-            const all=await req('groups with access','builds/'+build.id+'/betaGroups');
+            const all={data:[]};
+            for(const item of g.data){
+              const membership=await req('group assignments','betaGroups/'+item.id+'/relationships/builds',{limit:'200'});
+              if(!membership||membership.links?.next)throw Error('Incomplete inventory');
+              if(membership.data.some(x=>x.id===build.id))all.data.push(item);
+            }
             const direct=await req('individual access','builds/'+build.id+'/relationships/individualTesters');
             console.log('Access',all.data.length,all.data.every(x=>x.id===group.id),direct.data.length);
             if(all.links?.next||direct.links?.next||all.data.some(x=>x.id!==group.id)||direct.data.some(x=>x.id!==t.data[0].id))throw Error('Review audience');
