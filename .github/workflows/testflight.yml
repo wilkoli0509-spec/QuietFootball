@@ -2,7 +2,7 @@ name: Check personal TestFlight availability
 on:
   push:
     branches: ['ops/owner-check-9ee57c1']
-    paths: ['.github/workflows/testflight.yml']
+  workflow_dispatch:
 permissions: {}
 jobs:
   check:
