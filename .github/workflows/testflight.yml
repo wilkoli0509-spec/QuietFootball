@@ -1,18 +1,13 @@
-name: TestFlight internal build
+name: Check external TestFlight availability
 on:
   push:
-    branches: ["ops/friends-50b00b1"]
-permissions:
-  contents: read
-concurrency:
-  group: quietfootball-testflight
-  cancel-in-progress: false
+    branches: ['ops/friends-50b00b1']
+    paths: ['.github/workflows/testflight.yml']
+permissions: {}
 jobs:
-  upload:
-    runs-on: xcode-27
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
-    timeout-minutes: 45
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
       - name: Check Apple inventory
         env:
@@ -38,123 +33,35 @@ jobs:
           }
           async function main(){
             const app='6840196924';
-            const b=await req('builds','builds',{'filter[app]':app,sort:'-uploadedDate',limit:'5',include:'preReleaseVersion'});
-            console.log('Recent versions',b.data.map(x=>[x.attributes.version,x.attributes.processingState,x.attributes.usesNonExemptEncryption,b.included.find(y=>y.id===x.relationships.preReleaseVersion.data.id)?.attributes.version]));
+            const b=await req('builds','builds',{'filter[app]':app,sort:'-uploadedDate',limit:'50',include:'buildBetaDetail'});
             const g=await req('groups','betaGroups',{'filter[app]':app});
-            console.log("groups",g.data.length,g.data.filter(x=>x.attributes.isInternalGroup).length);if(g.links?.next||g.data.filter(x=>x.attributes.isInternalGroup).length!==1)throw Error('Review groups');
-            console.log('Groups',g.data.map(x=>[x.attributes.isInternalGroup,x.attributes.hasAccessToAllBuilds]));
-            const group=g.data.find(x=>x.attributes.isInternalGroup);
-            const build=b.data[0];
-            const d=await req('beta','builds/'+build.id+'/buildBetaDetail');
-            console.log('state',d.data.attributes.internalBuildState);
-            const list=await req('assigned','betaGroups/'+group.id+'/relationships/builds',{limit:'200'});
-            console.log('assigned',list.data.some(x=>x.id===build.id));
-            const t=await req('members','betaGroups/'+group.id+'/betaTesters',{limit:'2'});
-            console.log("member count",t.data.length);if(t.links?.next||t.data.length!==1)throw Error('Review members');
-            const legacy=['15','21','28'].every(v=>b.data.some(x=>x.attributes.version===v&&list.data.some(y=>y.id===x.id)));
-            if(build.attributes.version!=='28' ||build.attributes.usesNonExemptEncryption!==false||Number(process.env.GITHUB_RUN_NUMBER)<=Number(build.attributes.version)) throw Error('Recheck latest version');
-            if(!legacy||!group.attributes.hasAccessToAllBuilds||g.data.some(x=>x.id!==group.id&&x.attributes.hasAccessToAllBuilds))throw Error('Check owner group');
+            const ext=g.data.filter(x=>!x.attributes.isInternalGroup);
+            if(g.links?.next||ext.length!==1)throw Error();
+            const group=ext[0],path='betaGroups/'+group.id;
+            const members=await req('members',path+'/relationships/betaTesters',{limit:'200'});
+            const list=await req('assigned',path+'/relationships/builds',{limit:'200'});
+            const assigned=x=>list.data.some(y=>x.id===y.id);
+            console.log('RESULT',JSON.stringify({members:members.data.length,publicLink:group.attributes.publicLinkEnabled,versions:b.data.filter((x,i)=>i<2||assigned(x)).map(x=>[x.attributes.version,x.attributes.buildAudienceType,x.attributes.processingState,assigned(x),b.included?.find(y=>y.id===x.relationships.buildBetaDetail.data.id)?.attributes.externalBuildState])}));
+            if(!group.attributes.publicLinkEnabled||!group.attributes.publicLinkLimitEnabled||group.attributes.publicLinkLimit!==10||list.links?.next||members.links?.next||members.data.length!==2||!b.data.some(x=>x.attributes.version==='13'&&assigned(x)))throw Error();
+            const build=b.data.find(x=>x.attributes.version==='35');
+            if(!build||build.attributes.processingState!=='VALID'||build.attributes.buildAudienceType!=='APP_STORE_ELIGIBLE'||build.attributes.usesNonExemptEncryption!==false)throw Error();
+            const relation={data:{type:'builds',id:build.id}},bp='builds/'+build.id;
+            const d=await req('details',bp+'/buildBetaDetail');
+            const notes=await req('localizations',bp+'/betaBuildLocalizations');
+            const loc=notes.data.find(x=>x.attributes.locale==='zh-Hans');
+            const whatsNew='请重点体验新版积分榜的精简和完整视图、英超分区标记、比分页左右滑动换日和关注球队加载速度。遇到比分或比赛状态异常时，请附上比赛名称、日期和截图。';
+            if(!loc||!loc.attributes.whatsNew){
+              const payload={type:'betaBuildLocalizations',attributes:{whatsNew}};
+              if(loc)payload.id=loc.id;else {payload.attributes.locale='zh-Hans';payload.relationships={build:relation}}
+              if(!await req('Chinese test notes','betaBuildLocalizations'+(loc?'/'+loc.id:''),{},loc?'PATCH':'POST',{data:payload}))throw Error();
+            }
+            if(!d.data.attributes.autoNotifyEnabled&&!await req('automatic tester notification','buildBetaDetails/'+d.data.id,{},'PATCH',{data:{type:'buildBetaDetails',id:d.data.id,attributes:{autoNotifyEnabled:true}}}))throw Error();
+            if(!assigned(build)&&!await req('assign original group',path+'/relationships/builds',{},'POST',{data:[relation.data]}))throw Error();
+            const status=async()=> (await req('status',bp+'/buildBetaDetail')).data.attributes;
+            const now=await status();
+            if(now.externalBuildState==='READY_FOR_BETA_SUBMISSION')await req('TestFlight review','betaAppReviewSubmissions',{},'POST',{data:{type:'betaAppReviewSubmissions',relationships:{build:relation}}});
+            const after=await req('verify group',path+'/relationships/builds',{limit:'200'});
+            console.log('RESULT',JSON.stringify({assigned:after.data.some(x=>x.id===build.id),state:await status()}));
           }
           main().catch(()=>process.exitCode=1)
           JS
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          ref: 50b00b1ade46126ca96280dc080921443b0d1132
-      - name: Verify tested revision
-        run: test "$(git rev-parse HEAD)" = "50b00b1ade46126ca96280dc080921443b0d1132"
-      - name: Select recent stable Xcode
-        run: |
-          developer=$(python3 - <<'PY'
-          import re,glob
-          paths=glob.glob('/Applications/Xcode_*.app')
-          print(max((tuple(map(int,m.group(1).split('.'))),p) for p in paths if (m:=re.fullmatch(r'/Applications/Xcode_([0-9.]+)\.app',p)))[1]+'/Contents/Developer')
-          PY
-          )
-          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
-      - name: Check required configuration
-        env:
-          BUNDLE_ID: com.wilkoli0509spec.quietfootball
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
-        run: |
-          set -euo pipefail
-          for name in TEAM_ID KEY_ID ISSUER_ID API_KEY; do
-            if [[ -z "${!name}" ]]; then echo "Missing GitHub Actions secret: $name" >&2; exit 2; fi
-          done
-          if [[ ! "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ || "$BUNDLE_ID" == com.example.* ]]; then
-            echo 'Enter the registered App Store Connect Bundle ID.' >&2
-            exit 2
-          fi
-          version="$(xcodebuild -version | awk '/^Xcode / { print $2 }')"
-          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
-          echo "Xcode $version / iOS SDK $sdk"
-          if (( ${version%%.*} < 26 || ${sdk%%.*} < 26 )); then
-            echo 'App Store Connect requires Xcode 26 and iOS 26 SDK or later.' >&2
-            exit 2
-          fi
-      - name: Bundle optional football-data.org token and public relay URL
-        env:
-          FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
-          CHINA_FEED_BASE_URL: ${{ vars.CHINA_FEED_BASE_URL }}
-        run: |
-          python3 - <<'PYTHON'
-          import json, os
-          from pathlib import Path
-          from urllib.parse import urlsplit
-          def bundle(name, value):
-              if not value:
-                  return
-              asset = Path(f'iOS/Assets.xcassets/{name}.dataset')
-              asset.mkdir()
-              (asset / 'value').write_text(value)
-              (asset / 'Contents.json').write_text(json.dumps({
-                  'info': {'version': 1, 'author': 'xcode'},
-                  'data': [{'idiom': 'universal', 'filename': 'value'}]
-              }))
-          bundle('FootballDataToken', os.environ.get('FOOTBALL_DATA_TOKEN', '').strip())
-          relay = os.environ.get('CHINA_FEED_BASE_URL', '').strip()
-          parsed = urlsplit(relay)
-          if relay and (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment):
-              raise SystemExit('CHINA_FEED_BASE_URL must be a public HTTPS origin or base path with no credentials, query or fragment.')
-          bundle('ChinaFeedURL', relay)
-          PYTHON
-      - name: Archive, sign and upload to App Store Connect
-        env:
-          BUNDLE_ID: com.wilkoli0509spec.quietfootball
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
-        run: |
-          set -euo pipefail
-          umask 077
-          key_dir="$(mktemp -d -t quietfootball-api-key)"
-          key_path="$key_dir/AuthKey_$KEY_ID.p8"
-          options_path="$key_dir/ExportOptions.plist"
-          trap 'rm -rf "$key_dir"' EXIT
-          printf '%s' "$API_KEY" > "$key_path"
-          python3 - "$options_path" <<'PY'
-          import os, plistlib, sys
-          with open(sys.argv[1], 'wb') as output:
-              plistlib.dump({'method': 'app-store-connect', 'destination': 'upload',
-                             'signingStyle': 'automatic', 'teamID': os.environ['TEAM_ID'],
-                             'manageAppVersionAndBuildNumber': False, 'testFlightInternalTestingOnly': False}, output)
-          PY
-          xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/QuietFootball.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$key_path" -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID" \
-            "DEVELOPMENT_TEAM=$TEAM_ID" "PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE_ID" \
-            "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER" INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/QuietFootball.xcarchive" \
-            -exportPath "$RUNNER_TEMP/QuietFootball-export" \
-            -exportOptionsPlist "$options_path" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$key_path" -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID"
