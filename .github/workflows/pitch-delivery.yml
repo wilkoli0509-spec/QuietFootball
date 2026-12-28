@@ -1,0 +1,49 @@
+name: QuietFootball post-match refresh
+on:
+  push:
+    branches: [feat/pitch-details-v015]
+    paths: [.github/workflows/pitch-delivery.yml]
+permissions: { contents: write }
+concurrency: quietfootball-pitch-cache
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/feat/pitch-details-v015' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          ref: 62605edecfcf1c035a179e13306d3664a9e27640
+      - name: Prepare isolated cache
+        run: |
+          set -eu
+          if git ls-remote --exit-code origin refs/heads/qf-match-cache; then
+            git fetch --depth=1 origin refs/heads/qf-match-cache
+            git worktree add --detach output FETCH_HEAD
+          else
+            exit 1
+          fi
+      - name: Check finished matches
+        env:
+          PITCH_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          FD: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          DAYS: '3'
+
+        run: node Backend/PitchEnrichment/sync.mjs
+      - name: Verify projected data through Swift
+        run: |
+          swift --version
+          swiftc Sources/FootballCore/{Models,PlayerProfile,FootballDataProvider,PitchShotSummary}.swift Backend/PitchEnrichment/Verify.swift -o "$RUNNER_TEMP/check"
+          VERIFY_REMOTE=560708.json "$RUNNER_TEMP/check"
+      - name: Save only validated match summaries
+        working-directory: output
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- v1/*.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh verified post-match details"
+            git push origin HEAD:refs/heads/qf-match-cache
+          fi
