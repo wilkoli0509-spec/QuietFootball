@@ -3,34 +3,20 @@ on:
   push:
     branches: [feat/pitch-details-v015]
     paths: [.github/workflows/pitch-audit.yml]
-permissions: {}
+permissions: { contents: read }
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 16
     steps:
-      - name: Check public match data schema
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check finished matches
         env:
           PITCH_KEY: ${{ secrets.PITCHAPI_API_KEY }}
           FD: ${{ secrets.FOOTBALL_DATA_TOKEN }}
-          HAS_WORKER: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
-          HAS_RELAY: ${{ vars.PITCH_ENRICHMENT_URL != '' }}
-        run: |
-          node --input-type=module <<'JS'
-          console.log('AUDIT',process.env.HAS_WORKER,process.env.HAS_RELAY)
-          if(!process.env.PITCH_KEY)throw Error('Missing PitchAPI key')
-          const get=async path=>{
-            const r=await fetch('https://api.pitchapi.dev/v1/'+path,{headers:{'X-API-KEY':process.env.PITCH_KEY.trim()},redirect:'error',signal:AbortSignal.timeout(12000)})
-            if(!r.ok){console.log('AUDIT',path,r.status);if([401,403,429].includes(r.status))process.exit(1);return null}
-            return (await r.json()).data
-          }
-          for(const from of ['2026-12-08','2026-12-19','2026-12-26']){
-            const to=new Date(Date.parse(from)+86400000*3).toISOString().slice(0,10)
-            const r=await fetch('https://api.football-data.org/v4/matches?dateFrom='+from+'&dateTo='+to+'&competitions=PL,PD,BL1,SA,FL1,CL',{headers:{'X-Auth-Token':process.env.FD.trim()},redirect:'error'})
-            console.log('AUDIT',from,r.status,JSON.stringify((await r.json()).matches?.slice(0,10).map(m=>[m.competition.code,m.homeTeam.shortName,m.awayTeam.shortName,m.utcDate,m.score.fullTime])))
-          }
-          for(let day of ['12-13','12-19']){
-            let d=await get('date/2026-'+day+'?status=all')
-            console.log('AUDIT',day,JSON.stringify(d?.matches.filter(m=>m.league.name==='Ligue 1').map(m=>[m.league.id,m.home_team.name])))
-          }
-          JS
+          DAYS: '21'
+          END_DAY: '2026-12-28'
+          MIN_SAMPLE: '30'
+        run: node Backend/PitchEnrichment/sync.mjs
