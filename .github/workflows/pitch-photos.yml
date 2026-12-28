@@ -1,0 +1,43 @@
+name: Check portrait delivery
+on:
+  push:
+    branches: [feat/pitch-details-v015]
+    paths: [.github/workflows/pitch-photos.yml]
+permissions: { contents: read }
+jobs:
+  portraits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c5c96ebb579584c3f677fa61e6a78f14dbec2cb8
+          persist-credentials: false
+      - name: Decode ten portraits per competition
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re,subprocess,tempfile,shutil,time
+          assert shutil.which('identify') or shutil.which('ffprobe')
+          from collections import defaultdict
+          seen=defaultdict(set)
+          passed=defaultdict(int)
+          with tempfile.TemporaryDirectory() as root:
+              photo=root+'/photo.webp'
+              for path in sorted(Path('v1').glob('*.json')):
+                  d=json.loads(path.read_text())
+                  league=d['leagueID']
+                  for lineup in d['lineups']:
+                      for p in lineup['starters'] + lineup['substitutes']:
+                          url=p.get('photoURL','')
+                          if len(seen[league])>=10: break
+                          if url in seen[league] or not re.fullmatch(r'https://cdn\.pitchapi\.dev/images/players/[a-f0-9]{64}\.webp',url): continue
+                          seen[league].add(url)
+                          rc=subprocess.run(['curl','--silent','--fail','--max-time','6','--max-filesize','1500000','-o',photo,url]).returncode
+                          tool=['identify','-quiet','-format','%wx%h',photo] if shutil.which('identify') else ['ffprobe','-loglevel','error','-show_streams',photo]
+                          if not rc and subprocess.run(tool,capture_output=True).returncode==0: passed[league]+=1
+                          time.sleep(.15)
+                          break
+          print('REPORT photos',dict(passed),'checked',sum(map(len,seen.values())))
+          assert sum(passed.values())>=54
+          PY
