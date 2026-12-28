@@ -4,7 +4,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import assert from 'node:assert/strict'
 
 const leagues={PL:'l_4WFCIZ',PD:'l_0ErfuF',BL1:'l_1Isor4',SA:'l_0ALvwF',FL1:'Ligue 1',CL:'l_0bfbkO'}
-const aliases={bremen:'werderbremen',svwerderbremen:'werderbremen',santander:'racingsantander',racingdesantander:'racingsantander',celta:'celtavigo',atleti:'atleticomadrid',atleticodemadrid:'atleticomadrid',deportivo:'deportivolacoruna',deportivodelacoruna:'deportivolacoruna',angerssco:'angers',rcstrasbourgalsace:'strasbourg',staderennais:'rennes',olympiquelyon:'lyon',olympiquelyonnais:'lyon',olympiquedemarseille:'marseille',slbratislava:'slovanbratislava',shaktar:'shakhtardonetsk',slaviaprague:'slaviapraha',athletic:'athleticbilbao',mancity:'manchestercity',manunited:'manchesterunited',psg:'parissaintgermain',barca:'barcelona',bayern:'bayernmunchen',brightonhove:'brightonhovealbion',forest:'nottinghamforest',inter:'internazionale',acmilan:'milan',athleticclub:'athleticbilbao',celtadevigo:'celtavigo',gladbach:'borussiamonchengladbach',mainz:'mainz05',paeaek:'aekathens',hsv:'hamburgersv',freiburg:'scfreiburg',stuttgart:'vfbstuttgart',leverkusen:'bayerleverkusen',frankfurt:'eintrachtfrankfurt',augsburg:'augsburg',hoffenheim:'tsghoffenheim',paderborn:'scpaderborn',spurs:'tottenhamhotspur',tottenham:'tottenhamhotspur',newcastle:'newcastleunited',nottingham:'nottinghamforest'}
+const aliases={deportivoacoruna:"deportivolacoruna",psv:"psveindhoven",bremen:'werderbremen',svwerderbremen:'werderbremen',santander:'racingsantander',racingdesantander:'racingsantander',celta:'celtavigo',atleti:'atleticomadrid',atleticodemadrid:'atleticomadrid',deportivo:'deportivolacoruna',deportivodelacoruna:'deportivolacoruna',angerssco:'angers',rcstrasbourgalsace:'strasbourg',staderennais:'rennes',olympiquelyon:'lyon',olympiquelyonnais:'lyon',olympiquedemarseille:'marseille',slbratislava:'slovanbratislava',shaktar:'shakhtardonetsk',slaviaprague:'slaviapraha',athletic:'athleticbilbao',mancity:'manchestercity',manunited:'manchesterunited',psg:'parissaintgermain',barca:'barcelona',bayern:'bayernmunchen',brightonhove:'brightonhovealbion',forest:'nottinghamforest',inter:'internazionale',acmilan:'milan',athleticclub:'athleticbilbao',celtadevigo:'celtavigo',gladbach:'borussiamonchengladbach',mainz:'mainz05',paeaek:'aekathens',hsv:'hamburgersv',freiburg:'scfreiburg',stuttgart:'vfbstuttgart',leverkusen:'bayerleverkusen',frankfurt:'eintrachtfrankfurt',augsburg:'augsburg',hoffenheim:'tsghoffenheim',paderborn:'scpaderborn',spurs:'tottenhamhotspur',tottenham:'tottenhamhotspur',newcastle:'newcastleunited',nottingham:'nottinghamforest'}
 function norm(value){
   const n=(value||'').normalize('NFD').toLowerCase().replace(/\b(fc|afc|cf|fk|ac|as|ssc|rc|ud|us|cd|ca|calcio|1907|1899|04)\b/g,'').replace(/[^a-z0-9]/g,'')
   return Object.hasOwn(aliases,n)?aliases[n]:n
@@ -51,7 +51,11 @@ function convert(f,m,[l,p,s,e,t]){
   for(const key of ['home','away']){
     const a=l?.[key],team=m[key+'_team'].id
     if(!matches(l)||!a?.confirmed||a.starters?.length!==11)continue
-    const starters=a.starters.map(x=>player(x,team)),substitutes=(a.subs||[]).map(x=>player(x,team)).filter(Boolean)
+    const starters=a.starters.map(x=>player(x,team)),substitutes=(a.subs||[]).map(x=>{
+      const sub=player(x,team)
+      if(sub)sub.position=['goalkeeper','defender','midfielder','forward'][x.position_id]
+      return sub
+    }).filter(Boolean)
     const all=[...starters,...substitutes]
     if(all.includes(null)||new Set(all.map(x=>x.id)).size!==all.length)continue
     for(const x of all)roster.set(team+x.id,x)
@@ -59,7 +63,10 @@ function convert(f,m,[l,p,s,e,t]){
     const rows=[...new Set(a.starters.map(x=>x.pitch_x))].sort((x,y)=>x-y).map(n=>a.starters.filter(x=>x.pitch_x===n).sort((x,y)=>x.pitch_y-y.pitch_y).map(x=>playerID(x.player_id)))
     if(rows.at(-1)?.length===1&&a.starters[0].pitch_x>0.5)rows.reverse()
     const pitchRows=rows.map(x=>x.length).join('-')==='1-'+formation?rows:undefined
-    if(pitchRows)starters.find(x=>x.id===rows[0][0]).position='goalkeeper'
+    if(pitchRows)for(const [i,row] of rows.entries()){
+      const position=i===0?'goalkeeper':i===1?'defender':i===rows.length-1?'forward':'midfielder'
+      for(const id of row)starters.find(x=>x.id===id).position=position
+    }
     lineups.push({teamID:side.get(team),formation,starters,substitutes,coach:clean(a.coach?.name),pitchRows})
   }
   const kinds={goal:'goal',redcard:'redCard',yellowcard:'yellowCard',substitution:'substitution',yellowred:'redCard'}
