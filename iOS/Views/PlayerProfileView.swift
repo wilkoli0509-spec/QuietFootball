@@ -62,7 +62,7 @@ private struct PlayerProfileView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("球员情报").navigationBarTitleDisplayMode(.inline)
         .task(id: selection.id) {
-            guard let provider else { return }
+            guard selection.player.id > 0, let provider else { return }
             let result = await provider.playerProfile(selection.player, teamID: selection.team.id)
             if !Task.isCancelled { enriched = result }
         }
@@ -101,10 +101,7 @@ struct PlayerAvatar: View {
                 Image(systemName: "person.fill").font(.system(size: diameter * 0.48)).foregroundStyle(.white)
             }
             if let url = player.photoURL {
-                AsyncImage(url: url) { phase in
-                    if let photo = phase.image { photo.resizable().scaledToFill() }
-                }
-                .id(url)
+                CachedPlayerPhoto(url: url).id(url)
             }
         }
         .frame(width: diameter, height: diameter).clipShape(Circle())
@@ -121,6 +118,32 @@ struct PlayerAvatar: View {
         case "green": return Color(red: 0.06, green: 0.38, blue: 0.22)
         case "black": return .black
         default: return Color(uiColor: .darkGray)
+        }
+    }
+}
+
+private struct CachedPlayerPhoto: View {
+    let url: URL
+    @State private var image: UIImage?
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(memoryCapacity: 8_000_000, diskCapacity: 48_000_000, diskPath: "qf-avatars")
+        config.httpMaximumConnectionsPerHost = 5
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config)
+    }()
+
+    var body: some View {
+        Color.clear.overlay {
+            if let image { Image(uiImage: image).resizable().scaledToFill() }
+        }
+        .task(id: url) {
+            let request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8)
+            guard let (data, response) = try? await Self.session.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  response.mimeType?.hasPrefix("image/") == true, data.count <= 1_500_000,
+                  !Task.isCancelled, let photo = UIImage(data: data) else { return }
+            image = photo
         }
     }
 }
