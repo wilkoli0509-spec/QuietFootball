@@ -50,6 +50,13 @@ struct MatchDetailView: View {
         .task(id: pitchTaskKey) {
             guard isActive, !dependencies.isDemo, let pitchMatch,
                   pitchMatch.status == .finished else { return }
+            if let bytes = NSDataAsset(name: "PitchFixture\(pitchMatch.id)")?.data,
+               let local = try? JSONDecoder().decode(PitchDetail.self, from: bytes),
+               local.matches(pitchMatch) {
+                supplement = local
+                pitchSummary = local.summary
+                if retry == 0 { return }
+            }
             let result = await PitchDetail.load(for: pitchMatch)
             guard !Task.isCancelled else { return }
             if let result {
