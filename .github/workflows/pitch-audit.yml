@@ -7,7 +7,7 @@ permissions: { contents: write }
 concurrency: quietfootball-pitch-refresh
 jobs:
   audit:
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +20,8 @@ jobs:
             git fetch --depth=1 origin refs/heads/qf-match-cache
             git worktree add --detach output FETCH_HEAD
           else
-            git worktree add --orphan -b qf-match-cache output
+            git worktree add --detach --no-checkout output HEAD
+            git -C output switch --orphan qf-match-cache
           fi
       - name: Check finished matches
         env:
