@@ -1,0 +1,31 @@
+name: Pitch integration audit
+on:
+  push:
+    branches: [feat/pitch-details-v015]
+    paths: [.github/workflows/pitch-audit.yml]
+permissions: {}
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Check public match data schema
+        env:
+          PITCH_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          HAS_WORKER: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          HAS_RELAY: ${{ vars.PITCH_ENRICHMENT_URL != '' }}
+        run: |
+          node --input-type=module <<'JS'
+          console.log('AUDIT',process.env.HAS_WORKER,process.env.HAS_RELAY)
+          if(!process.env.PITCH_KEY)throw Error('Missing PitchAPI key')
+          const get=async path=>{
+            const r=await fetch('https://api.pitchapi.dev/v1/'+path,{headers:{'X-API-KEY':process.env.PITCH_KEY.trim()},redirect:'error',signal:AbortSignal.timeout(12000)})
+            if(!r.ok){console.log('AUDIT',path,r.status);if([401,403,429].includes(r.status))process.exit(1);return null}
+            return (await r.json()).data
+          }
+          const trim=x=>Array.isArray(x)?x.slice(0,1).map(trim):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).filter(([k])=>!/token|auth|secret|key/i.test(k)).map(([k,v])=>[k,trim(v)])):typeof x==='string'&&x.startsWith('https:')?x.split('?')[0]:x
+          for(const p of ['date/2026-12-08?status=all',...['lineups','stats','players','events','shots'].map(x=>'matches/m_19yVWq/'+x)]){
+            const d=await get(p)
+            console.log('AUDIT',p,JSON.stringify(trim(d)).slice(0,2500))
+          }
+          JS
