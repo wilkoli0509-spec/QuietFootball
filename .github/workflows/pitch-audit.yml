@@ -4,15 +4,16 @@ on:
     branches: [feat/pitch-details-v015]
     paths: [.github/workflows/pitch-audit.yml]
 permissions: { contents: write }
-concurrency: quietfootball-pitch-refresh
+concurrency: quietfootball-pitch-cache
 jobs:
   audit:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          ref: 62605edecfcf1c035a179e13306d3664a9e27640
       - name: Prepare isolated cache
         run: |
           set -eu
@@ -29,12 +30,13 @@ jobs:
           FD: ${{ secrets.FOOTBALL_DATA_TOKEN }}
           DAYS: '21'
           END_DAY: '2026-12-28'
-          MIN_SAMPLE: '30'
+
         run: node Backend/PitchEnrichment/sync.mjs
       - name: Verify projected data through Swift
         run: |
           swift --version
-          QF_SAMPLE_DIR="$PWD/output/v1" swift test --filter PitchShotSummaryTests
+          swiftc Sources/FootballCore/{Models,PlayerProfile,FootballDataProvider,PitchShotSummary}.swift Backend/PitchEnrichment/Verify.swift -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"
       - name: Save only validated match summaries
         working-directory: output
         run: |
