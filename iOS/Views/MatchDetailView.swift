@@ -8,15 +8,18 @@ struct MatchDetailView: View {
     var isActive = true
     var summary: FootballMatch? = nil
     @State private var selectedPanel: DetailPanel = .events
+    @State private var supplement: PitchDetail?
+    @State private var retry = 0
     @State private var pitchSummary: PitchShotSummary?
     @StateObject private var model = ResourceViewModel<MatchDetail>()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
-        let detail = model.value.flatMap { resultIsSafe($0.match) ? $0 : nil }
-        let pitchMatch = detail?.match
+        let primary = model.value.flatMap { resultIsSafe($0.match) ? $0 : nil }
+        let detail = primary.map { supplement?.applying(to: $0) ?? $0 }
+        let pitchMatch = primary?.match
         let verifiedPitch = pitchMatch.flatMap { match in pitchSummary.flatMap { $0.matches(match) ? $0 : nil } }
-        let pitchTaskKey = pitchMatch.map { "\($0.id)-\($0.status)-\($0.score?.home ?? -1)-\($0.score?.away ?? -1)-\(isActive)" }
+        let pitchTaskKey = pitchMatch.map { "\($0.id)-\($0.status)-\($0.score?.home ?? -1)-\($0.score?.away ?? -1)-\(isActive)-\(retry)" }
         let waiting = detail == nil && model.errorMessage == nil && (model.isLoading || model.value == nil)
         PlayerProfileHost(localization: dependencies.localization, provider: dependencies.isDemo ? nil : dependencies.provider,
                           isDemo: dependencies.isDemo) { openPlayer in
@@ -43,10 +46,20 @@ struct MatchDetailView: View {
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
         }
         .navigationTitle("比赛详情").navigationBarTitleDisplayMode(.inline)
-        .refreshable { await reload() }
+        .refreshable { await reload(); retry += 1 }
         .task(id: pitchTaskKey) {
             guard isActive, !dependencies.isDemo, let pitchMatch,
-                  let provider = dependencies.pitchShots, pitchMatch.status == .finished else { return }
+                  pitchMatch.status == .finished else { return }
+            let result = await PitchDetail.load(for: pitchMatch)
+            guard !Task.isCancelled else { return }
+            if let result {
+                supplement = result
+                if let chart = result.summary, chart.matches(pitchMatch) {
+                    pitchSummary = chart
+                    return
+                }
+            }
+            guard let provider = dependencies.pitchShots else { return }
             let loaded = await provider.summary(for: pitchMatch)
             guard !Task.isCancelled else { return }
             pitchSummary = loaded
