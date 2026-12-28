@@ -15,10 +15,11 @@ jobs:
           persist-credentials: false
       - name: Decode ten portraits per competition
         run: |
+          python3 -m pip install --quiet pillow
           python3 - <<'PY'
           from pathlib import Path
           import json,re,subprocess,tempfile,shutil,time
-          assert shutil.which('identify') or shutil.which('ffprobe')
+          from PIL import Image
           from collections import defaultdict
           seen=defaultdict(set)
           passed=defaultdict(int)
@@ -34,8 +35,10 @@ jobs:
                           if url in seen[league] or not re.fullmatch(r'https://cdn\.pitchapi\.dev/images/players/[a-f0-9]{64}\.webp',url): continue
                           seen[league].add(url)
                           rc=subprocess.run(['curl','--silent','--fail','--max-time','6','--max-filesize','1500000','-o',photo,url]).returncode
-                          tool=['identify','-quiet','-format','%wx%h',photo] if shutil.which('identify') else ['ffprobe','-loglevel','error','-show_streams',photo]
-                          if not rc and subprocess.run(tool,capture_output=True).returncode==0: passed[league]+=1
+                          if not rc:
+                              with Image.open(photo) as im:
+                                  im.load()
+                                  if im.format=="WEBP" and min(im.size)>0: passed[league]+=1
                           time.sleep(.15)
                           break
           print('REPORT photos',dict(passed),'checked',sum(map(len,seen.values())))
