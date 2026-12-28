@@ -3,7 +3,8 @@ on:
   push:
     branches: [feat/pitch-details-v015]
     paths: [.github/workflows/pitch-audit.yml]
-permissions: { contents: read }
+permissions: { contents: write }
+concurrency: quietfootball-pitch-refresh
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -11,7 +12,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          fetch-depth: 1
+      - name: Prepare isolated cache
+        run: |
+          set -eu
+          if git ls-remote --exit-code origin refs/heads/qf-match-cache; then
+            git fetch --depth=1 origin refs/heads/qf-match-cache
+            git worktree add --detach output FETCH_HEAD
+          else
+            git worktree add --orphan -b qf-match-cache output
+          fi
       - name: Check finished matches
         env:
           PITCH_KEY: ${{ secrets.PITCHAPI_API_KEY }}
@@ -20,3 +30,18 @@ jobs:
           END_DAY: '2026-12-28'
           MIN_SAMPLE: '30'
         run: node Backend/PitchEnrichment/sync.mjs
+      - name: Verify projected data through Swift
+        run: |
+          swift --version
+          QF_SAMPLE_DIR="$PWD/output/v1" swift test --filter PitchShotSummaryTests
+      - name: Save only validated match summaries
+        working-directory: output
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- v1/*.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh verified post-match details"
+            git push origin HEAD:refs/heads/qf-match-cache
+          fi
