@@ -4,7 +4,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import assert from 'node:assert/strict'
 
 const leagues={PL:'l_4WFCIZ',PD:'l_0ErfuF',BL1:'l_1Isor4',SA:'l_0ALvwF',FL1:'Ligue 1',CL:'l_0bfbkO'}
-const aliases={mancity:'manchestercity',manunited:'manchesterunited',psg:'parissaintgermain',barca:'barcelona',bayern:'bayernmunchen',brightonhove:'brightonhovealbion',forest:'nottinghamforest',inter:'internazionale',acmilan:'milan',athleticclub:'athleticbilbao',celtadevigo:'celtavigo',gladbach:'borussiamonchengladbach',mainz:'mainz05',paeaek:'aekathens',hsv:'hamburgersv',freiburg:'scfreiburg',stuttgart:'vfbstuttgart',leverkusen:'bayerleverkusen',frankfurt:'eintrachtfrankfurt',augsburg:'fcaugsburg',hoffenheim:'tsghoffenheim',paderborn:'scpaderborn',spurs:'tottenhamhotspur',tottenham:'tottenhamhotspur',newcastle:'newcastleunited',nottingham:'nottinghamforest'}
+const aliases={bremen:'werderbremen',svwerderbremen:'werderbremen',santander:'racingsantander',racingdesantander:'racingsantander',celta:'celtavigo',atleti:'atleticomadrid',atleticodemadrid:'atleticomadrid',deportivo:'deportivolacoruna',deportivodelacoruna:'deportivolacoruna',angerssco:'angers',rcstrasbourgalsace:'strasbourg',staderennais:'rennes',olympiquelyon:'lyon',olympiquelyonnais:'lyon',olympiquedemarseille:'marseille',slbratislava:'slovanbratislava',shaktar:'shakhtardonetsk',slaviaprague:'slaviapraha',athletic:'athleticbilbao',mancity:'manchestercity',manunited:'manchesterunited',psg:'parissaintgermain',barca:'barcelona',bayern:'bayernmunchen',brightonhove:'brightonhovealbion',forest:'nottinghamforest',inter:'internazionale',acmilan:'milan',athleticclub:'athleticbilbao',celtadevigo:'celtavigo',gladbach:'borussiamonchengladbach',mainz:'mainz05',paeaek:'aekathens',hsv:'hamburgersv',freiburg:'scfreiburg',stuttgart:'vfbstuttgart',leverkusen:'bayerleverkusen',frankfurt:'eintrachtfrankfurt',augsburg:'augsburg',hoffenheim:'tsghoffenheim',paderborn:'scpaderborn',spurs:'tottenhamhotspur',tottenham:'tottenhamhotspur',newcastle:'newcastleunited',nottingham:'nottinghamforest'}
 function norm(value){
   const n=(value||'').normalize('NFD').toLowerCase().replace(/\b(fc|afc|cf|fk|ac|as|ssc|rc|ud|us|cd|ca|calcio|1907|1899|04)\b/g,'').replace(/[^a-z0-9]/g,'')
   return Object.hasOwn(aliases,n)?aliases[n]:n
@@ -71,6 +71,7 @@ function convert(f,m,[l,p,s,e,t]){
       teamID:side.get(x.team_id),kind:kinds[x.event_type],player:player(x.player,x.team_id),incomingPlayer,assist:player(x.assist,x.team_id)})
   }
   const ids={matchID:f.id,kickoffEpoch:Date.parse(m.time_utc)/1000,homeScore:m.score_home,awayScore:m.score_away}
+  events.sort((a,b)=>a.minute-b.minute||(a.addedMinute||0)-(b.addedMinute||0)||a.id-b.id)
   const valid=['home','away'].every(k=>events.filter(x=>x.kind==='goal'&&x.teamID===side.get(m[k+'_team'].id)).length===m['score_'+k])
   const shots=project(t,{match:m.id,kickoff:m.time_utc,home:m.home_team.id,away:m.away_team.id},f.id)
   const shotOK=shots&&['home','away'].every(k=>shots.shots.filter(x=>x.side===k&&x.goal).length===m['score_'+k])&&!shots.shots.some(x=>x.ownGoal)
@@ -114,10 +115,13 @@ for(const dt of new Set(queue.map(x=>x.utcDate.slice(0,10)))){
   if(!list?.matches){console.log('REPORT missing date',dt);continue}
   for(const f of queue.filter(x=>x.utcDate.startsWith(dt))){
     const m=join(f,list.matches)
-    if(!m){misses.add(f.homeTeam.shortName+'-'+f.awayTeam.shortName);continue}
+    if(!m){
+      const peers=list.matches.filter(x=>Date.parse(x.time_utc)===Date.parse(f.utcDate)&&x.score_home===f.score.fullTime.home&&x.score_away===f.score.fullTime.away)
+      misses.add(f.homeTeam.shortName+'-'+f.awayTeam.shortName+'='+peers.slice(0,3).map(x=>x.home_team.name+'-'+x.away_team.name).join('/'));continue
+    }
     const file=dir+'/'+f.id+'.json'
     const old=existsSync(file)?JSON.parse(readFileSync(file)):null
-    if(old?.lineups.length===2&&old.statistics.length>=8&&old.summary&&old.events.length&&old.homeScore===m.score_home&&old.awayScore===m.score_away)continue
+    if(old?.kickoffEpoch===Date.parse(m.time_utc)/1000&&old.homeID===f.homeTeam.id&&old.awayID===f.awayTeam.id&&old.lineups.length===2&&old.statistics.length>=8&&old.summary&&old.events.length&&old.homeScore===m.score_home&&old.awayScore===m.score_away)continue
     const parts=await Promise.all(['lineups','players','stats','events','shots'].map(k=>get('matches/'+m.id+'/'+k)))
     const out=convert(f,m,parts)
     assert.equal(join(f,[m,m]),null)
