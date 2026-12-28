@@ -23,9 +23,12 @@ jobs:
             if(!r.ok){console.log('AUDIT',path,r.status);if([401,403,429].includes(r.status))process.exit(1);return null}
             return (await r.json()).data
           }
-          const trim=x=>Array.isArray(x)?x.slice(0,1).map(trim):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).filter(([k])=>!/token|auth|secret|key/i.test(k)).map(([k,v])=>[k,trim(v)])):typeof x==='string'&&x.startsWith('https:')?x.split('?')[0]:x
-          for(const p of ['date/2026-12-08?status=all',...['lineups','stats','players','events','shots'].map(x=>'matches/m_19yVWq/'+x)]){
-            const d=await get(p)
-            console.log('AUDIT',p,JSON.stringify(trim(d)).slice(0,2500))
+          for(const t of ['stats','events','lineups','players']){
+            let d=await get('matches/m_19yVWq/'+t)
+            console.log('AUDIT',t,JSON.stringify(t==='stats'?d.periods[0].groups.flatMap(x=>x.items.map(i=>[i.title,i.home])):t==='events'?d.events.filter(e=>e.event_type!=='yellowcard').slice(0,2):t==='lineups'?d.home.starters.map(i=>[i.name,i.pitch_x,i.pitch_y]):d[0]).slice(0,1100))
+          }
+          for(let day of ['12-26','12-20','12-08','11-07']){
+            let d=await get('date/2026-'+day+'?status=all')
+            console.log('AUDIT',day,JSON.stringify(d?.matches.filter(m=>/Premier League|LaLiga|Serie A|Bundesliga|Ligue 1|Champions League|Super League/.test(m.league.name)).map(m=>[m.league.id,m.league.name,m.home_team.name]).slice(0,20)))
           }
           JS
