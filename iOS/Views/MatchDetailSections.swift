@@ -114,7 +114,10 @@ struct MatchDetailSections: View {
             let member = squad.first { $0.id == player.id }
             openPlayer(member.map { player.fillingMissing(from: $0) } ?? player, team)
         } label: {
-            Text(prefix + localization.player(player) + suffix)
+            HStack(spacing: 6) {
+                if player.photoURL != nil { PlayerAvatar(player: player, team: team, diameter: 26) }
+                Text(prefix + localization.player(player) + suffix)
+            }
         }.buttonStyle(.borderless)
         .accessibilityIdentifier("event-player-\(player.id)")
     }
