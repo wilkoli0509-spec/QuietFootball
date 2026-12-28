@@ -59,6 +59,9 @@ struct MatchLineupsSection: View {
     private func playerRow(_ player: Player, team: Team) -> some View {
         Button { openPlayer(player, team) } label: {
             HStack {
+                if player.photoURL != nil {
+                    PlayerAvatar(player: player, team: team, diameter: 32)
+                }
                 if let shirt = player.shirtNumber {
                     Text("\(shirt)").font(.caption.monospacedDigit().weight(.semibold))
                         .frame(minWidth: 24).foregroundStyle(.secondary)
