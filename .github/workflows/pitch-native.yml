@@ -1,0 +1,45 @@
+name: Pitch native integration
+on:
+  push:
+    branches: [feat/pitch-details-v015]
+    paths: [.github/workflows/pitch-native.yml]
+permissions: { contents: read }
+jobs:
+  regression:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c5c96ebb579584c3f677fa61e6a78f14dbec2cb8
+          path: pitch-cache
+          persist-credentials: false
+      - name: Include tested post-match data
+        run: python3 Scripts/bundle_pitch.py pitch-cache/v1
+      - name: Select recent stable Xcode
+        run: |
+          developer=$(python3 - <<'PY'
+          import re,glob
+          paths=glob.glob('/Applications/Xcode_*.app')
+          print(max((tuple(map(int,m.group(1).split('.'))),p) for p in paths if (m:=re.fullmatch(r'/Applications/Xcode_([0-9.]+)\.app',p)))[1]+'/Contents/Developer')
+          PY
+          )
+          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+      - name: Validate projected matches
+        run: |
+          ln -s pitch-cache output
+          swiftc Sources/FootballCore/{Models,PlayerProfile,FootballDataProvider,PitchShotSummary}.swift Backend/PitchEnrichment/Verify.swift -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"
+          rm output
+      - name: iPhone regression
+        env:
+          SIMULATOR_MODEL: iPhone
+          QF_SAMPLE_DIR: ${{ github.workspace }}/pitch-cache/v1
+        run: |
+          sed '/^# Xcode 16+/,$d' Scripts/verify_macos.sh | sed 's/CODE_SIGNING_ALLOWED=NO test/CODE_SIGNING_ALLOWED=NO -only-testing:QuietFootballTests test/' > Scripts/native_only.sh
+          echo 'exit "$test_exit"' >> Scripts/native_only.sh
+          bash Scripts/native_only.sh
+          grep -E 'testPitchInternalAsset.*passed|REPORT iOS snapshot verified' TestResults/run.log
