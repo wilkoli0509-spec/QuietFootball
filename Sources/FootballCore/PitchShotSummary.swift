@@ -63,3 +63,79 @@ public struct PitchShotProvider: Sendable {
         return result
     }
 }
+
+// Only a validated supplement can extend an existing, finished primary fixture.
+public struct PitchDetail: Decodable, Sendable {
+    let matchID, leagueID, homeID, awayID, homeScore, awayScore: Int
+    let kickoffEpoch: Double
+    let events: [MatchEvent]
+    let lineups: [Lineup]
+    let statistics: [MatchStatistic]
+    public let summary: PitchShotSummary?
+
+    public func matches(_ m: FootballMatch) -> Bool {
+        guard m.status == .finished, m.id == matchID, !m.leagueID.isChinaCompetition,
+              m.leagueID.rawValue == leagueID, m.home.id == homeID, m.away.id == awayID, homeID != awayID,
+              m.score?.home == homeScore, m.score?.away == awayScore,
+              abs(m.kickoff.timeIntervalSince1970 - kickoffEpoch) < 1 else { return false }
+        let teams = [homeID, awayID]
+        func valid(_ p: Player) -> Bool {
+            guard p.id < 0, !p.officialName.isEmpty else { return false }
+            guard let url = p.photoURL else { return true }
+            return url.absoluteString.range(of: #"^https://cdn\.pitchapi\.dev/images/players/[0-9a-f]{64}\.webp$"#,
+                                            options: .regularExpression) != nil
+        }
+        for l in lineups {
+            let squad = l.starters + (l.substitutes ?? [])
+            guard teams.contains(l.teamID), l.starters.count == 11, squad.count <= 45,
+                  Set(squad.map(\.id)).count == squad.count, squad.allSatisfy(valid) else { return false }
+            if let rows = l.pitchRows {
+                let ids = rows.flatMap { $0 }
+                guard ids.count == 11, Set(ids) == Set(l.starters.map(\.id)), rows.first?.count == 1,
+                      rows.allSatisfy({ (1...6).contains($0.count) }) else { return false }
+            }
+        }
+        for event in events {
+            guard teams.contains(event.teamID), (0...130).contains(event.minute),
+                  [event.player, event.incomingPlayer, event.assist].compactMap({ $0 }).allSatisfy(valid) else { return false }
+        }
+        if !events.isEmpty {
+            for team in teams {
+                let goals = events.filter { $0.kind == .goal && $0.teamID == team }.count
+                guard goals == (team == homeID ? homeScore : awayScore) else { return false }
+            }
+        }
+        return Set(events.map(\.id)).count == events.count && Set(lineups.map(\.teamID)).count == lineups.count &&
+            Set(statistics.map(\.kind)).count == statistics.count && statistics.allSatisfy {
+                let limit = $0.kind == .possession || $0.kind == .passAccuracy ? 100 : 3000
+                return (0...limit).contains($0.home) && (0...limit).contains($0.away)
+            }
+    }
+
+    public func applying(to base: MatchDetail) -> MatchDetail {
+        guard matches(base.match) else { return base }
+        let squads = [homeID, awayID].compactMap { id in
+            lineups.first { $0.teamID == id } ?? base.lineups.first { $0.teamID == id }
+        }
+        let timeline = events.count > base.events.count || base.events.isEmpty ? events : base.events
+        return MatchDetail(match: base.match, events: timeline, lineups: squads,
+                           statistics: base.statistics + statistics.filter { item in
+                               !base.statistics.contains { $0.kind == item.kind }
+                           }, venue: base.venue)
+    }
+
+    public static func load(for m: FootballMatch) async -> PitchDetail? {
+        guard m.status == .finished, m.id > 0, !m.leagueID.isChinaCompetition, m.score != nil else { return nil }
+        let path = "wilkoli0509-spec/QuietFootball"
+        for root in ["https://raw.githubusercontent.com/\(path)/qf-match-cache", "https://cdn.jsdelivr.net/gh/\(path)@qf-match-cache"] {
+            guard !Task.isCancelled, let url = URL(string: "\(root)/v1/\(m.id).json") else { return nil }
+            let request = URLRequest(url: url, timeoutInterval: 5)
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url,
+                  data.count < 180_000, let result = try? JSONDecoder().decode(Self.self, from: data),
+                  result.matches(m) else { continue }
+            return result
+        }
+        return nil
+    }
+}
