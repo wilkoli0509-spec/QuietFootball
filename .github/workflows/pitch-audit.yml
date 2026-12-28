@@ -12,6 +12,7 @@ jobs:
       - name: Check public match data schema
         env:
           PITCH_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          FD: ${{ secrets.FOOTBALL_DATA_TOKEN }}
           HAS_WORKER: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
           HAS_RELAY: ${{ vars.PITCH_ENRICHMENT_URL != '' }}
         run: |
@@ -23,12 +24,13 @@ jobs:
             if(!r.ok){console.log('AUDIT',path,r.status);if([401,403,429].includes(r.status))process.exit(1);return null}
             return (await r.json()).data
           }
-          for(const t of ['stats','events','lineups','players']){
-            let d=await get('matches/m_19yVWq/'+t)
-            console.log('AUDIT',t,JSON.stringify(t==='stats'?d.periods[0].groups.flatMap(x=>x.items.map(i=>[i.title,i.home])):t==='events'?d.events.filter(e=>e.event_type!=='yellowcard').slice(0,2):t==='lineups'?d.home.starters.map(i=>[i.name,i.pitch_x,i.pitch_y]):d[0]).slice(0,1100))
+          for(const from of ['2026-12-08','2026-12-19','2026-12-26']){
+            const to=new Date(Date.parse(from)+86400000*3).toISOString().slice(0,10)
+            const r=await fetch('https://api.football-data.org/v4/matches?dateFrom='+from+'&dateTo='+to+'&competitions=PL,PD,BL1,SA,FL1,CL',{headers:{'X-Auth-Token':process.env.FD.trim()},redirect:'error'})
+            console.log('AUDIT',from,r.status,JSON.stringify((await r.json()).matches?.slice(0,10).map(m=>[m.competition.code,m.homeTeam.shortName,m.awayTeam.shortName,m.utcDate,m.score.fullTime])))
           }
-          for(let day of ['12-26','12-20','12-08','11-07']){
+          for(let day of ['12-13','12-19']){
             let d=await get('date/2026-'+day+'?status=all')
-            console.log('AUDIT',day,JSON.stringify(d?.matches.filter(m=>/Premier League|LaLiga|Serie A|Bundesliga|Ligue 1|Champions League|Super League/.test(m.league.name)).map(m=>[m.league.id,m.league.name,m.home_team.name]).slice(0,20)))
+            console.log('AUDIT',day,JSON.stringify(d?.matches.filter(m=>m.league.name==='Ligue 1').map(m=>[m.league.id,m.home_team.name])))
           }
           JS
