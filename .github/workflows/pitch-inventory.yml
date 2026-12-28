@@ -1,0 +1,56 @@
+name: TestFlight inventory
+on:
+  push:
+    branches: ["feat/pitch-details-v015"]
+    paths: [.github/workflows/pitch-inventory.yml]
+permissions:
+  contents: read
+concurrency:
+  group: quietfootball-testflight
+  cancel-in-progress: false
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check Apple inventory
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+
+        run: |
+          node <<'JS'
+          const {sign}=require('node:crypto');
+          const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+          const now=Math.floor(Date.now()/1000);
+          const {KEY_ID,ISSUER_ID,API_KEY,OWNER}=process.env;
+          const jwt=enc({alg:'ES256',kid:KEY_ID,typ:'JWT'})+'.'+enc({iss:ISSUER_ID,iat:now,exp:now+120,aud:'appstoreconnect-v1'});
+          const token=jwt+'.'+sign('sha256',Buffer.from(jwt),{key:API_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url');
+          const valid=id=>/^[a-f0-9-]{36}$/i.test(id);
+          async function req(label,path,query={},method='GET',body){
+            const url=new URL('/v1/'+path,'https://api.appstoreconnect.apple.com');
+            url.search=new URLSearchParams(query).toString();
+            const r=await fetch(url,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(15000)});
+            const error=r.ok?null:await r.json().catch(()=>null); console.log(JSON.stringify({step:label,http:r.status,appleError:error?.errors?.map(x=>x.code).filter(x=>typeof x==='string'&&/^[A-Z_.]+$/.test(x))}));
+            return !r.ok?null:r.status===204?true:await r.json();
+          }
+          async function main(){
+            const app='6840196924';
+            const b=await req('builds','builds',{'filter[app]':app,sort:'-uploadedDate',limit:'5',include:'preReleaseVersion'});
+            console.log('Recent versions',b.data.map(x=>[x.attributes.version,x.attributes.processingState,x.attributes.usesNonExemptEncryption,b.included.find(y=>y.id===x.relationships.preReleaseVersion.data.id)?.attributes.version]));
+            const g=await req('groups','betaGroups',{'filter[app]':app});
+            console.log("groups",g.data.length,g.data.filter(x=>x.attributes.isInternalGroup).length);if(g.links?.next||g.data.filter(x=>x.attributes.isInternalGroup).length!==1)throw Error('Review groups');
+            console.log('Groups',g.data.map(x=>[x.attributes.isInternalGroup,x.attributes.hasAccessToAllBuilds]));
+            const group=g.data.find(x=>x.attributes.isInternalGroup);
+            const build=b.data[0];
+            const d=await req('beta','builds/'+build.id+'/buildBetaDetail');
+            console.log('state',d.data.attributes.internalBuildState);
+            const list=await req('assigned','betaGroups/'+group.id+'/relationships/builds',{limit:'200'});
+            console.log('assigned',list.data.some(x=>x.id===build.id));
+            const t=await req('members','betaGroups/'+group.id+'/betaTesters',{limit:'2'});
+            console.log("member count",t.data.length);if(t.links?.next||t.data.length!==1)throw Error('Review members');
+            console.log('REPORT latest',build.attributes.version, build.attributes.processingState, d.data.attributes.internalBuildState, list.data.some(x=>x.id===build.id), group.attributes.hasAccessToAllBuilds)
+          }
+          main().catch(()=>process.exitCode=1)
+          JS
