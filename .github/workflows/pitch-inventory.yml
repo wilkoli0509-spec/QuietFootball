@@ -11,7 +11,7 @@ concurrency:
 jobs:
   upload:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 12
     steps:
       - name: Check Apple inventory
         env:
@@ -20,7 +20,8 @@ jobs:
           API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
 
         run: |
-          node <<'JS'
+          for attempt in {1..14}; do
+          if node <<'JS'
           const {sign}=require('node:crypto');
           const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
           const now=Math.floor(Date.now()/1000);
@@ -51,6 +52,14 @@ jobs:
             const t=await req('members','betaGroups/'+group.id+'/betaTesters',{limit:'2'});
             console.log("member count",t.data.length);if(t.links?.next||t.data.length!==1)throw Error('Review members');
             console.log('REPORT latest',build.attributes.version, build.attributes.processingState, d.data.attributes.internalBuildState, list.data.some(x=>x.id===build.id), group.attributes.hasAccessToAllBuilds)
+            const version=b.included.find(y=>y.id===build.relationships.preReleaseVersion.data.id)?.attributes.version
+            if(version!=='0.1.5'||build.attributes.version!=='39'||build.attributes.processingState!=='VALID'||d.data.attributes.internalBuildState!=='IN_BETA_TESTING'||!list.data.some(x=>x.id===build.id))process.exitCode=1
+            else console.log('REPORT READY',version,build.attributes.version,build.attributes.uploadedDate,d.data.attributes.externalBuildState)
           }
           main().catch(()=>process.exitCode=1)
           JS
+          then exit 0
+          fi
+          sleep 35
+          done
+          exit 1
