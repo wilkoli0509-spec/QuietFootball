@@ -1,0 +1,37 @@
+name: Preview season aggregates
+on:
+  push:
+    branches: [feat/quietfootball-016]
+    paths: [.github/workflows/insights016.yml]
+permissions: {contents: write}
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: qf-match-cache
+          path: cache
+          persist-credentials: false
+      - run: |
+          if git ls-remote --exit-code origin refs/heads/qf-insights-v016; then
+            git fetch --depth=1 origin refs/heads/qf-insights-v016
+            git worktree add --detach out FETCH_HEAD
+          else
+            git worktree add --orphan -b qf-insights-v016 out
+          fi
+      - env:
+          FD: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          PITCH_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+        run: node Backend/PitchEnrichment/insights.mjs
+      - working-directory: out
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add season/*.json performance/*.json
+          if ! git diff --cached --quiet; then
+            git commit -qm "Preview verified card totals and match performance"
+            git push origin HEAD:refs/heads/qf-insights-v016
+          fi
