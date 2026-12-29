@@ -47,8 +47,29 @@ struct MatchesView: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            dateTabs
-            Divider()
+            HStack(spacing: 7) {
+                Image(systemName: "soccerball").font(.title2.bold()).foregroundStyle(QuietStyle.accent)
+                Text("静球").font(.system(size: 24, weight: .bold)).tracking(1)
+                Text("QuietFootball").font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .italic().foregroundStyle(QuietStyle.accent)
+                Spacer(minLength: 2)
+                Button {
+                    calendarDraft = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start
+                    showCalendar = true
+                } label: {
+                    Image(systemName: "calendar")
+                        .font(.body.weight(.medium))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .quietSurface(22)
+                .accessibilityLabel("打开比赛日历")
+                .accessibilityIdentifier("match-calendar")
+            }
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .padding(.horizontal, 18).padding(.vertical, 10)
+            dateTabs.padding(.horizontal, 12).padding(.bottom, 4)
             GeometryReader { viewport in
             ScrollView {
                 LazyVStack(spacing: 12) {
@@ -73,20 +94,11 @@ struct MatchesView: View {
                     .background { dateSwipeSurface }
             }
             }
-            .background(Color(uiColor: .systemGroupedBackground))
             .refreshable { await reload() }
         }
+        .background(QuietStyle.canvas.ignoresSafeArea())
         .navigationTitle("")
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                HStack(spacing: 8) {
-                    Image(systemName: "soccerball").font(.title3.bold()).foregroundStyle(.teal)
-                    Text("静球").font(.system(size: 22, weight: .black)).tracking(2)
-                    Text("QuietFootball").font(.system(size: 17, weight: .bold, design: .rounded)).italic()
-                        .foregroundStyle(.secondary)
-                }.lineLimit(1).minimumScaleFactor(0.75).accessibilityElement(children: .combine)
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showCalendar) { matchCalendar }
         .onAppear { isVisible = true }
@@ -112,7 +124,7 @@ struct MatchesView: View {
     }
 
     private var dateSwipeSurface: some View {
-        Color(uiColor: .systemGroupedBackground)
+        Color.clear
             .contentShape(Rectangle())
             .simultaneousGesture(dateSwipeGesture)
             .accessibilityHidden(true)
@@ -191,18 +203,6 @@ struct MatchesView: View {
                 .accessibilityAddTraits(liveOnly ? .isSelected : [])
                 .accessibilityIdentifier("match-live-filter")
             }
-            Button {
-                calendarDraft = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start
-                showCalendar = true
-            } label: {
-                Image(systemName: "calendar")
-                    .font(.body.weight(.medium))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("打开比赛日历")
-            .accessibilityIdentifier("match-calendar")
         }.frame(minHeight: 44)
     }
 
@@ -302,17 +302,17 @@ struct MatchesView: View {
 
     private var dateTabs: some View {
         GeometryReader { geometry in
-            if usesSidebarDates || geometry.size.width <= 360 {
+            if usesSidebarDates || geometry.size.width < 335 {
                 compactDateTabs
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: 0) {
                             ForEach(FootballCalendar.matchDayOffsets, id: \.self) { offset in
-                                dayButton(offset).id(offset)
+                                dayButton(offset, width: geometry.size.width / 5).id(offset)
                             }
                         }
-                        .padding(.horizontal, max(0, (geometry.size.width - tabWidth) / 2))
+                        .padding(.horizontal, max(0, geometry.size.width * 0.4))
                     }
                     .scrollIndicators(.hidden)
                     .onAppear { proxy.scrollTo(selectedOffset, anchor: .center) }
@@ -325,7 +325,7 @@ struct MatchesView: View {
             }
         }
         .frame(height: stripHeight)
-        .background(Color(uiColor: .systemBackground))
+        .quietSurface(22)
     }
 
     // A fixed three-date page leaves equal margins without showing clipped weekdays.
@@ -352,24 +352,27 @@ struct MatchesView: View {
         .onChange(of: selectedOffset) { select?(nil) }
     }
 
-    private func dayButton(_ offset: Int, expands: Bool = false) -> some View {
+    private func dayButton(_ offset: Int, expands: Bool = false, width: CGFloat? = nil) -> some View {
         let day = FootballCalendar.day(offset: offset, relativeTo: dayAnchor).start
         let title = FootballCalendar.matchDayTitle(offset: offset, date: day)
         let date = FootballTime.day(day)
         let selected = offset == selectedOffset
         return Button { forward = offset > selectedOffset; selectedOffset = offset } label: {
             VStack(spacing: 3) {
-                Text(title).font(.headline.weight(selected ? .bold : .regular))
-                Text(date).font(.caption).monospacedDigit()
+                Text(title).font(.caption.weight(.medium))
+                Text(date).font(.subheadline.weight(.medium)).monospacedDigit()
             }
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .foregroundStyle(selected ? Color.primary : .secondary)
-            .frame(minWidth: expands ? 0 : tabWidth, maxWidth: expands ? .infinity : tabWidth)
+            .foregroundStyle(selected ? Color.white : .primary)
+            .frame(minWidth: expands ? 0 : (width ?? tabWidth), maxWidth: expands ? .infinity : (width ?? tabWidth))
             .frame(height: stripHeight)
-            .overlay(alignment: .bottom) {
-                if selected { Capsule().fill(.primary).frame(width: 28, height: 3) }
+            .background {
+                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    .fill(QuietStyle.forest.opacity(selected ? 1 : 0))
+                    .padding(4)
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.19), value: selected)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

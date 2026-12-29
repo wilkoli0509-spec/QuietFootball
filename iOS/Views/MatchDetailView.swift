@@ -43,8 +43,13 @@ struct MatchDetailView: View {
                     }
                 }
             }
+            .listSectionSpacing(12)
+            .scrollContentBackground(.hidden)
+            .background(QuietStyle.canvas)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
         }
+        .toolbar(.visible, for: .navigationBar)
+        .tint(QuietStyle.accent)
         .navigationTitle("比赛详情").navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload(); retry += 1 }
         .task(id: pitchTaskKey) {

@@ -28,7 +28,7 @@ struct MatchRow: View {
     let localization: FootballEntityLocalization
     var showDate = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .subheadline) private var centerWidth = 64
+    @ScaledMetric(relativeTo: .subheadline) private var centerWidth: CGFloat = 70
     var body: some View {
         HStack(spacing: 5) {
             teamLabel(match.home, home: true)
@@ -38,7 +38,8 @@ struct MatchRow: View {
                     Text(FootballTime.day(match.kickoff)).font(.caption2).foregroundStyle(.secondary)
                 }
                 Text(resultText)
-                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .font(.title3.weight(.regular)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
                     .contentTransition(reduceMotion ? .identity : .numericText())
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: resultText)
                 Text(localization.status(match.status, minute: match.minute))
@@ -50,7 +51,7 @@ struct MatchRow: View {
             teamLabel(match.away, home: false)
         }
         .padding(.vertical, 4)
-        .frame(minHeight: 54)
+        .frame(minHeight: 60)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -146,5 +147,40 @@ struct ScoreLoadingCard: View {
 
     private func bar(_ width: CGFloat?) -> some View {
         Capsule().fill(fill).frame(width: width, height: 8)
+    }
+}
+
+enum QuietStyle {
+    static let forest = Color(red: 0.015, green: 0.39, blue: 0.30)
+    static let accent = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.42, green: 0.87, blue: 0.73, alpha: 1)
+            : UIColor(red: 0.015, green: 0.39, blue: 0.30, alpha: 1)
+    })
+    static let canvas = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .systemGroupedBackground
+            : UIColor(red: 0.958, green: 0.970, blue: 0.978, alpha: 1)
+    })
+}
+
+private struct QuietSurface: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if opaque {
+            content.background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+        } else if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(.thinMaterial, in: shape)
+        }
+    }
+}
+
+extension View {
+    func quietSurface(_ radius: CGFloat) -> some View {
+        modifier(QuietSurface(radius: radius))
     }
 }

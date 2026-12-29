@@ -59,9 +59,7 @@ struct StandingsView: View {
             .refreshable { await reload(force: true) }
         }
         .background(Color(uiColor: .systemBackground))
-        .background(alignment: .top) {
-            leagueColor.frame(height: 40).ignoresSafeArea(edges: .top)
-        }
+
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(leaguePicker == nil ? .automatic : .hidden, for: .navigationBar)
@@ -93,12 +91,12 @@ struct StandingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(dependencies.localization.league(leagueID))
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .accessibilityAddTraits(.isHeader)
                     Text([region, season.map { "\($0) 赛季" }]
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 if let leaguePicker { leaguePicker() }
@@ -106,9 +104,7 @@ struct StandingsView: View {
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .top) {
-            leagueColor.ignoresSafeArea(edges: .top)
-        }
+
     }
 
     private var modeBar: some View {
@@ -359,7 +355,7 @@ struct StandingsView: View {
             cell("进失", row.map(goals), width: 45 * scale)
         }
         cell("净", row.map { difference($0.goalDifference) }, width: 31 * scale)
-        cell("分", row.map { String($0.points) }, width: 30 * scale).fontWeight(.bold)
+        cell("分", row.map { String($0.points) }, width: 30 * scale).fontWeight(.semibold).foregroundStyle(QuietStyle.accent)
             .foregroundStyle(row == nil ? Color.secondary : Color.accentColor)
     }
 

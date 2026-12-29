@@ -4,6 +4,7 @@ import FootballCore
 @MainActor
 struct TeamCrest: View {
     let team: Team
+    var size: CGFloat = 24
 
     private final class CachedImage {
         let image: Image
@@ -34,7 +35,7 @@ struct TeamCrest: View {
                 placeholder
             }
         }
-        .frame(width: 22, height: 22)
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 

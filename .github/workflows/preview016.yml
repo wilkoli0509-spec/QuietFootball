@@ -1,7 +1,7 @@
 name: 0.1.6 simulator captures
 on:
   push:
-    branches: [feat/quietfootball-016]
+    branches: [feat/quiet-glass-016]
     paths: [.github/workflows/preview016.yml]
 permissions: {contents: read}
 jobs:
@@ -56,8 +56,8 @@ jobs:
                   let json = """
                   {"match":{"id":560708,"leagueID":1,"status":"finished","score":{"home":0,"away":4},
                   "kickoff":1798297200,"updatedAt":1798305000,
-                  "home":{"id":63,"leagueID":1,"name":{"id":63,"officialName":"Fulham FC","zhHansName":"富勒姆"}},
-                  "away":{"id":397,"leagueID":1,"name":{"id":397,"officialName":"Brighton & Hove Albion FC","zhHansName":"布莱顿"}}},
+                  "home":{"crestURL":"https://crests.football-data.org/63.png","id":63,"leagueID":1,"name":{"id":63,"officialName":"Fulham FC","zhHansName":"富勒姆"}},
+                  "away":{"crestURL":"https://crests.football-data.org/397.png","id":397,"leagueID":1,"name":{"id":397,"officialName":"Brighton & Hove Albion FC","zhHansName":"布莱顿"}}},
                   "events":[],"statistics":[],"lineups":[]}
                   """
                   let decoder = JSONDecoder()
@@ -195,6 +195,14 @@ jobs:
           snap scores 0 30
           snap table 0 14
           snap cards 0 20
+          snap events 0 14
+          snap stats 0 14
+          snap stats 315 12
+          snap squad 0 16
+          snap squad 290 14
+          snap squad 360 14
+          snap profile 0 12
+          snap events 300 12
           shasum images/*
       - uses: actions/upload-artifact@v4
         with:

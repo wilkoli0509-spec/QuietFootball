@@ -149,7 +149,7 @@ private struct StatisticRow: View {
         GeometryReader { geometry in
             ZStack(alignment: home ? .trailing : .leading) {
                 Capsule().fill(Color(uiColor: .tertiarySystemFill))
-                Capsule().fill(home ? Color.indigo : .orange)
+                Capsule().fill(home ? QuietStyle.accent : .orange)
                     .frame(width: geometry.size.width * CGFloat(min(max(0, value), scale)) / CGFloat(scale))
             }
         }.frame(height: 7)
@@ -170,19 +170,21 @@ struct MatchDetailHeader: View {
                 if showsDate {
                     let context = [localization.league(match.leagueID), localization.round(for: match)]
                         .compactMap { $0 }.joined(separator: " · ")
-                    Text(context).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(context).font(.subheadline.weight(.semibold)).foregroundStyle(showsDate ? Color.white.opacity(0.83) : .secondary)
                         .accessibilityIdentifier("detail-competition-context")
                     if let stadium = localization.venue(venue) {
-                        Text(stadium).font(.caption).foregroundStyle(.secondary)
+                        Text(stadium).font(.caption).foregroundStyle(showsDate ? Color.white.opacity(0.83) : .secondary)
                     }
                 } else if let stadium = localization.venue(venue) {
                     // Keep the deliberately compact More > demo header independent of live details.
                     Text("\(localization.league(match.leagueID)) · \(stadium)")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.medium)).foregroundStyle(showsDate ? Color.white.opacity(0.83) : .secondary)
                 }
                 if showResult {
-                    MatchRow(match: match, localization: localization)
-                        .accessibilityIdentifier("detail-score-\(match.id)")
+                    Group {
+                        if showsDate { hero } else { MatchRow(match: match, localization: localization) }
+                    }
+                    .accessibilityIdentifier("detail-score-\(match.id)")
                     if let half = match.halfTimeScore {
                         Text("半场 \(half.home) : \(half.away)").font(.caption)
                     }
@@ -190,7 +192,7 @@ struct MatchDetailHeader: View {
                     HStack(spacing: 5) {
                         teamLabel(match.home, home: true)
                         TeamCrest(team: match.home)
-                        Text("赛果待更新").font(.caption2).foregroundStyle(.secondary)
+                        Text("赛果待更新").font(.caption2).foregroundStyle(showsDate ? Color.white.opacity(0.83) : .secondary)
                         TeamCrest(team: match.away)
                         teamLabel(match.away, home: false)
                     }
@@ -199,10 +201,52 @@ struct MatchDetailHeader: View {
                     .accessibilityIdentifier("detail-result-pending-\(match.id)")
                 }
                 if showsDate {
-                    Text("北京时间 \(FootballTime.date(match.kickoff))").font(.caption).foregroundStyle(.secondary)
+                    Text("北京时间 \(FootballTime.date(match.kickoff))").font(.caption).foregroundStyle(showsDate ? Color.white.opacity(0.83) : .secondary)
                 }
             }.frame(maxWidth: .infinity).padding(.vertical, 8)
+            .foregroundStyle(showsDate ? Color.white : .primary)
+            .listRowBackground(headerBackground)
         }
+    }
+
+    @ViewBuilder private var headerBackground: some View {
+        if showsDate {
+            LinearGradient(colors: [Color(red: 0.02, green: 0.32, blue: 0.26),
+                                    Color(red: 0.015, green: 0.21, blue: 0.19)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        } else {
+            Color(uiColor: .secondarySystemGroupedBackground)
+        }
+    }
+
+    private var result: String {
+        if match.status == .scheduled { return FootballTime.time(match.kickoff) }
+        guard let score = match.score else { return "–" }
+        return "\(score.home) - \(score.away)"
+    }
+
+    private var hero: some View {
+        HStack(spacing: 4) {
+            club(match.home)
+            VStack(spacing: 5) {
+                Text(result).font(.system(size: 40, weight: .regular)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.52)
+                Text(localization.status(match.status, minute: match.minute))
+                    .font(.caption).foregroundStyle(.white.opacity(0.85))
+            }
+            .frame(maxWidth: .infinity)
+            club(match.away)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func club(_ team: Team) -> some View {
+        VStack(spacing: 6) {
+            TeamCrest(team: team, size: 44)
+            Text(localization.team(team.name)).font(.subheadline.weight(.medium))
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
+        }.frame(maxWidth: .infinity)
     }
 
     private func teamLabel(_ team: Team, home: Bool) -> some View {

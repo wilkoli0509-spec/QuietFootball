@@ -111,7 +111,7 @@ struct AppShell: View {
         }
         .onGeometryChange(for: Bool.self, of: { $0.size.height > $0.size.width }) { portrait = $0 }
         .onChange(of: selectedTab) { selection = nil }
-        .tint(.blue)
+        .tint(QuietStyle.accent)
         .task(id: scenePhase) {
             guard scenePhase == .active, !dependencies.isDemo,
                   !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
@@ -190,11 +190,11 @@ struct AppShell: View {
         } label: {
             Label("切换联赛", systemImage: "chevron.down")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(QuietStyle.accent)
                 .padding(.horizontal, 10).frame(minHeight: 39)
-                .background(.white.opacity(0.15), in: Capsule())
+                .quietSurface(22)
         }
-        .tint(.white)
+        .tint(QuietStyle.accent)
         .accessibilityLabel("选择积分榜赛事")
         .accessibilityValue(dependencies.localization.league(standingsLeague))
         .accessibilityIdentifier("standings-league-picker")

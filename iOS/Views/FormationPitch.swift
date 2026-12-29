@@ -73,7 +73,13 @@ struct FormationPitch: View {
         return Button { openPlayer(player, team) } label: {
             VStack(spacing: 3) {
                 PlayerAvatar(player: player, team: team, diameter: diameter)
-                    .shadow(color: .black.opacity(0.23), radius: 3, y: 2)
+                    .overlay(alignment: .bottomTrailing) {
+                        if player.photoURL != nil, let number = player.shirtNumber {
+                            Text(String(number)).font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.black).frame(width: 17, height: 17)
+                                .background(.white, in: Circle()).accessibilityHidden(true)
+                        }
+                    }
                 Text(name).font(.caption.weight(.bold))
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
