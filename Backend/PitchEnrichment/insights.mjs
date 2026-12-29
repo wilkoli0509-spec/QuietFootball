@@ -54,12 +54,20 @@ for(const [i,code] of Object.keys(leagues).entries()){
     const date=f.utcDate.slice(0,10)
     if(!dates.has(date))dates.set(date,(await get('date/'+date+'?status=all'))?.matches||[])
     const m=join(f,dates.get(date))
-    if(!m){missing.add(f.homeTeam.shortName+'-'+f.awayTeam.shortName);continue}
+    if(!m){
+      const peers=dates.get(date).filter(x=>x.league.id===leagues[code]||x.league.name===leagues[code])
+      console.log('REPORT missing',code,f.utcDate,f.homeTeam.name,f.awayTeam.name,f.score.fullTime,JSON.stringify(peers.map(x=>[x.home_team.name,x.away_team.name,x.time_utc,x.score_home,x.score_away])))
+      missing.add(f.homeTeam.shortName+'-'+f.awayTeam.shortName);continue
+    }
     const counts=cards(await get('matches/'+m.id+'/stats'),m)
-    if(!counts)continue
+    if(!counts){console.log("REPORT no stats",f.id);continue}
     game={fingerprint,counts,pitch:m.id}
     await performance(m,f)
     await pause(175)
+  }
+  if(game.pitch&&!existsSync('out/performance/'+f.id+'.json')&&existsSync('cache/v1/'+f.id+'.json')){
+    const detail=await get('matches/'+game.pitch)
+    if(detail && join(f,[detail]))await performance(detail,f)
   }
   games[f.id]=game
   for(const [j,id] of [home,away].entries()){
