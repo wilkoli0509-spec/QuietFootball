@@ -38,6 +38,21 @@ jobs:
           }
           const table=await get('competitions/PL/standings')
           const matches=await get('matches?dateFrom=2026-12-26&dateTo=2026-12-27&competitions=PL')
+          const next=(await get('competitions/PL/matches?status=SCHEDULED')).matches.filter(x=>Date.parse(x.utcDate)>Date.now()).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate))[0]
+          if(next){
+            const history=[]
+            for(const k of [next.homeTeam.id,next.awayTeam.id]){
+              const past=await get('teams/'+k+'/matches?limit=10&status=FINISHED')
+              console.log('team history',k,past.matches.length)
+              history.push(...past.matches)
+            }
+            try{
+              const h=await get('matches/'+next.id+'/head2head?limit=10')
+              console.log('head-to-head',h.matches.length)
+              history.push(...h.matches)
+            }catch{ console.log('No head-to-head access') }
+            matches.matches.push(next,...history)
+          }
           const leno=(await get('teams/63')).squad.find(x=>x.name==='Bernd Leno')
           const dir='iOS/Assets.xcassets/PreviewTable.dataset'
           fs.mkdirSync(dir,{recursive:true})
@@ -56,7 +71,7 @@ jobs:
           import SwiftUI
           import FootballCore
           
-          struct Sample: FootballDataProvider {
+          struct Sample: FootballDataProvider, MatchHistorySource {
               let detail: MatchDetail
               init() {
                   let json = """
@@ -74,7 +89,18 @@ jobs:
                   let bytes = await MainActor.run { NSDataAsset(name: "PreviewScores")!.data }
                   return try PreviewFeed.matches(bytes).filter { interval.contains($0.kickoff) }
               }
-              func matchDetail(id: Int) async throws -> MatchDetail { detail }
+              func history(before match: FootballMatch, teamID: Int?) async throws -> [FootballMatch] {
+                  let bytes = await MainActor.run { NSDataAsset(name: "PreviewScores")!.data }
+                  return match.pastResults(try PreviewFeed.matches(bytes), for: teamID, now: Date())
+              }
+              func matchDetail(id: Int) async throws -> MatchDetail {
+                  if id == 560708 { return detail }
+                  let bytes = await MainActor.run { NSDataAsset(name: "PreviewScores")!.data }
+                  let next = try PreviewFeed.matches(bytes).first { $0.status == .scheduled && $0.kickoff > Date() }!
+                  let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(next))
+                  let data = try JSONSerialization.data(withJSONObject: ["match":json,"events":[],"statistics":[],"lineups":[]] as [String:Any])
+                  return try JSONDecoder().decode(MatchDetail.self, from:data)
+              }
               func standings(for leagueID: LeagueID) async throws -> [Standing] {
                   let data = await MainActor.run { NSDataAsset(name: "PreviewTable")!.data }
                   return try PreviewFeed.table(data)
@@ -94,16 +120,18 @@ jobs:
                       Group {
                           if ["table","cards","scores","paired"].contains(ProcessInfo.processInfo.environment["PANEL"] ?? "") {
                               AppShell(dependencies: dependencies)
-                                  .frame(width: ProcessInfo.processInfo.environment["SHIFT"] == "669" ? 669 : 951, height: ProcessInfo.processInfo.environment["SHIFT"] == "669" ? 951 : 669)
-                                  .background(Color(uiColor: .systemBackground))
-                                  .clipped()
+                          } else if ProcessInfo.processInfo.environment["PANEL"] == "future" {
+                              if let data = NSDataAsset(name: "PreviewScores")?.data,
+                                 let next = try? PreviewFeed.matches(data).first(where: { $0.status == .scheduled && $0.kickoff > Date() }) {
+                                  NavigationStack { MatchDetailView(id: next.id, dependencies: dependencies, summary: next) }
+                              }
                           } else {
                               NavigationStack { MatchDetailView(id: 560708, dependencies: dependencies, summary: Sample().detail.match) }
                           }
                       }
                       .environment(\.locale, Locale(identifier: "zh_Hans_CN"))
                       .task {
-                          try? await Task.sleep(for: .seconds(3))
+                          try? await Task.sleep(for: .seconds(9))
                           if ProcessInfo.processInfo.environment["PANEL"] == "cards" {
                               func slide(_ view: UIView) {
                                   if let list = view as? UIScrollView, list.contentSize.width > list.bounds.width + 100 {
@@ -119,7 +147,7 @@ jobs:
                               return nil
                           }
                           if let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first(where: { $0.isKeyWindow }),
-                             let list = find(window), let delta = Double(ProcessInfo.processInfo.environment["SHIFT"] ?? ""), delta > 0, delta < 600 {
+                             let list = find(window), let delta = Double(ProcessInfo.processInfo.environment["SHIFT"] ?? ""), delta > 0, delta < 1500 {
                               list.setContentOffset(CGPoint(x:0,y:min(list.contentSize.height-list.bounds.height+list.adjustedContentInset.bottom, CGFloat(delta)-list.adjustedContentInset.top)), animated:false)
                           }
                       }
@@ -187,7 +215,7 @@ jobs:
           head -30 dest
           grep Duo dest || true
           xcrun simctl list devices available | head -35 || true
-          id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json,os; d=open("dest").read(); print(max(("13-inch" in x["name"],"Pro Max" in x["name"],x["name"],x["udid"]) for r,v in json.load(sys.stdin)["devices"].items() if "iOS-" in r for x in v if x["name"].startswith("iPad") and x["udid"] in d )[-1])')
+          id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json,os; d=open("dest").read(); print(max((x["name"]=="iPhone 17 Pro Max","Pro Max" in x["name"],x["name"],x["udid"]) for r,v in json.load(sys.stdin)["devices"].items() if "iOS-" in r for x in v if x["name"].startswith("iPhone") and "Duo" not in x["name"] and x["udid"] in d )[-1])')
           echo "ID=$id" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$id"
           xcrun simctl boot "$id" || true
@@ -200,14 +228,19 @@ jobs:
           xcrun simctl ui "$ID" appearance light
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           xcrun simctl help | grep -iE 'fold|pose|display' || true
-          for width in 669 951; do
-            SIMCTL_CHILD_PANEL=paired SIMCTL_CHILD_SHIFT="$width" xcrun simctl launch --terminate-running-process "$ID" com.example.quietfootball -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-            sleep 65
-            xcrun simctl io "$ID" screenshot "images/layout-$width.png"
-          done
+          snap() {
+            SIMCTL_CHILD_PANEL="$1" SIMCTL_CHILD_SHIFT="$2" xcrun simctl launch --terminate-running-process "$ID" com.example.quietfootball -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+            sleep "$3"
+            xcrun simctl io "$ID" screenshot "images/$1-$2.png"
+          }
+          snap scores 0 35
+          snap squad 305 23
+          snap squad 855 23
+          snap future 0 24
+          snap scores 1 20
           shasum images/*
       - uses: actions/upload-artifact@v4
         with:
-          name: layout-widths
+          name: match-preview-41
           path: images/
           retention-days: 2
