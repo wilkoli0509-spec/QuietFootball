@@ -225,3 +225,41 @@ public struct FootballDataOrgProvider: FootballDataProvider {
         return try match.detail(received: clock())
     }
 }
+
+/// Optional history feed. Do not infer past results from future fixtures or live scores.
+public protocol MatchHistorySource: Sendable {
+    func history(before match: FootballMatch, teamID: Int?) async throws -> [FootballMatch]
+}
+
+extension FootballDataOrgProvider: MatchHistorySource {
+    public func history(before match: FootballMatch, teamID: Int?) async throws -> [FootballMatch] {
+        guard !match.leagueID.isChinaCompetition else { return [] }
+        let path: String
+        var query = [URLQueryItem(name: "limit", value: "10")]
+        if let id = teamID {
+            guard id == match.home.id || id == match.away.id else { return [] }
+            path = "teams/\(id)/matches"
+            query.append(URLQueryItem(name: "status", value: "FINISHED"))
+        } else {
+            path = "matches/\(match.id)/head2head"
+        }
+        let response = try await client.read(FootballDataV4.Matches.self, path: path, query: query, ttl: 3 * 3600)
+        let now = clock()
+        let rows = response.matches.compactMap { $0.summary(received: now) }
+        return match.pastResults(rows, for: teamID, now: now)
+    }
+}
+
+extension FootballMatch {
+    public func pastResults(_ rows: [FootballMatch], for teamID: Int?, now: Date) -> [FootballMatch] {
+        var seen = Set<Int>()
+        let valid = rows.filter { row in
+            guard row.id != id, row.status == .finished, let score = row.score,
+                  score.home >= 0, score.away >= 0, row.kickoff < min(kickoff, now) else { return false }
+            let sides = Set([row.home.id, row.away.id])
+            if let teamID { return sides.contains(teamID) && (teamID == home.id || teamID == away.id) }
+            return sides == Set([home.id, away.id])
+        }.sorted { ($0.kickoff, $0.updatedAt) > ($1.kickoff, $1.updatedAt) }
+        return Array(valid.filter { seen.insert($0.id).inserted }.prefix(5))
+    }
+}

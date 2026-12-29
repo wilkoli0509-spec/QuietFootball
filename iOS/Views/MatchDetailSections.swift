@@ -60,7 +60,7 @@ struct MatchDetailSections: View {
             }
         }
         if !detail.lineups.isEmpty && shows(.lineups) {
-            MatchLineupsSection(lineups: detail.lineups, match: detail.match, localization: localization, openPlayer: openPlayer)
+            MatchLineupsSection(lineups: detail.lineups, events: detail.events, match: detail.match, localization: localization, openPlayer: openPlayer)
         }
         if !detail.statistics.isEmpty && shows(.statistics) {
             Section("基础统计 · 主 / 客") {

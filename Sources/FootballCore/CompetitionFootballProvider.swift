@@ -150,3 +150,12 @@ public struct CompetitionFootballProvider: FootballDataProvider {
         return await europe.playerProfile(player, teamID: teamID)
     }
 }
+
+
+extension CompetitionFootballProvider: MatchHistorySource {
+    public func history(before match: FootballMatch, teamID: Int?) async throws -> [FootballMatch] {
+        let source: (any FootballDataProvider)? = match.leagueID.isChinaCompetition ? china : europe
+        guard let available = source as? any MatchHistorySource else { return [] }
+        return try await available.history(before: match, teamID: teamID)
+    }
+}

@@ -35,6 +35,7 @@ struct FormationPitch: View {
     let starters: [Player]
     let localization: FootballEntityLocalization
     let team: Team
+    var changes: [MatchEvent] = []
     let openPlayer: (Player, Team) -> Void
 
     var body: some View {
@@ -73,6 +74,7 @@ struct FormationPitch: View {
         return Button { openPlayer(player, team) } label: {
             VStack(spacing: 3) {
                 PlayerAvatar(player: player, team: team, diameter: diameter)
+                    .overlay(alignment: .topLeading) { ChangeArrows(player: player, changes: changes) }
                     .overlay(alignment: .bottomTrailing) {
                         if player.photoURL != nil, let number = player.shirtNumber {
                             Text(String(number)).font(.system(size: 10, weight: .semibold))
@@ -88,6 +90,7 @@ struct FormationPitch: View {
             .frame(width: slot.width, height: slot.height).clipped().contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(name)
+        .accessibilityValue(changes.contains { $0.player?.id == player.id } ? "已换下" : "")
         .accessibilityIdentifier("pitch-player-\(player.id)")
     }
 }

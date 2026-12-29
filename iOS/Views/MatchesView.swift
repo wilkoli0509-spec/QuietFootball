@@ -22,7 +22,7 @@ struct MatchesView: View {
     }
     @StateObject private var model = ResourceViewModel<[FootballMatch]>()
     @Binding private var selectedOffset: Int
-    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.18))) private var dragX: CGFloat = 0
+    @State private var blockedUntil = Date.distantPast
     @State private var forward = true
     @State private var dayAnchor = Date()
     @State private var showCalendar = false
@@ -57,32 +57,20 @@ struct MatchesView: View {
                     Color.clear.frame(width: 0, height: 1)
                 }
                 Spacer(minLength: 2)
-                Button {
-                    calendarDraft = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start
-                    showCalendar = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(FootballTime.day(FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start))
-                            .font(.caption.weight(.semibold)).monospacedDigit()
-                        Image(systemName: "calendar")
-                    }.padding(.horizontal, 11)
-                        .font(.body.weight(.medium))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                if selectedOffset != 0 {
+                    Button("今天") { chooseDay(0) }
+                        .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                        .accessibilityLabel("回到今天")
                 }
-                .buttonStyle(.plain)
-                .quietSurface(22)
-                .fixedSize(horizontal: true, vertical: false).layoutPriority(2)
-                .accessibilityLabel("打开比赛日历")
-                .accessibilityIdentifier("match-calendar")
             }
             .lineLimit(1).minimumScaleFactor(0.75)
             .padding(.horizontal, usesSidebarDates ? 12 : 18).padding(.vertical, 10)
             dateTabs.padding(.horizontal, 12).padding(.bottom, 4)
             GeometryReader { viewport in
+            ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 4) {
-                    competitionMenu
+                    competitionMenu.id("top")
                     if dependencies.isDemo { MockNotice() }
                     if selectedSourceMissing {
                         ContentUnavailableView("数据源未接入", systemImage: "antenna.radiowaves.left.and.right.slash",
@@ -95,12 +83,14 @@ struct MatchesView: View {
                         .transition(reduceMotion ? .identity : .asymmetric(
                                     insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
                                     removal: .opacity))
-                        .offset(x: reduceMotion ? 0 : dragX)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.27), value: selectedOffset)
+
                     }
-                }.frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 3)
+                }.animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: selectedOffset)
+                    .frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 3)
                     .frame(minHeight: viewport.size.height, alignment: .top)
                     .contentShape(Rectangle())
+            }
+            .onChange(of: selectedOffset) { reader.scrollTo("top", anchor: .top) }
             }
             }
             .simultaneousGesture(dateSwipeGesture)
@@ -133,21 +123,23 @@ struct MatchesView: View {
         }
     }
 
+    private func chooseDay(_ day: Int) {
+        guard !showCalendar, day != selectedOffset,
+              FootballCalendar.matchDayOffsets.contains(day) else { return }
+        forward = day > selectedOffset
+        selectedOffset = day
+        select?(nil)
+    }
+
     private var dateSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 25)
-            .updating($dragX) { drag, delta, _ in
-                let x = drag.translation.width
-                guard abs(x) > abs(drag.translation.height) * 1.65,
-                      FootballCalendar.matchDayOffsets.contains(selectedOffset + (x < 0 ? 1 : -1)) else { return }
-                delta = min(88, max(-88, x * 0.45))
-            }.onEnded { drag in
-                let movement = drag.translation
-                guard abs(movement.width) >= 55, abs(movement.width) > abs(movement.height) * 1.65 else { return }
-                let next = selectedOffset + (movement.width < 0 ? 1 : -1)
-                guard FootballCalendar.matchDayOffsets.contains(next) else { return }
-                forward = next > selectedOffset
-                selectedOffset = next
-                select?(nil)
+        DragGesture(minimumDistance: 24).onEnded { gesture in
+            let dx = gesture.translation.width
+            let dy = gesture.translation.height
+            guard gesture.startLocation.x > 24, !showCalendar, Date() >= blockedUntil,
+                  abs(dx) >= 64, abs(dx) > 2 * abs(dy),
+                  dx * gesture.predictedEndTranslation.width > 0 else { return }
+            blockedUntil = Date().addingTimeInterval(0.25)
+            chooseDay(selectedOffset + (dx < 0 ? 1 : -1))
         }
     }
 
@@ -300,40 +292,66 @@ struct MatchesView: View {
         showCalendar = false
     }
 
-    @Namespace private var dateMotion
+    private func presentCalendar() {
+        calendarDraft = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start
+        showCalendar = true
+    }
+
     private var dateTabs: some View {
-        HStack(spacing: 0) {
-            ForEach(-1...1, id: \.self) { offset in
-                let selected = offset == selectedOffset
-                let date = FootballCalendar.day(offset: offset, relativeTo: dayAnchor).start
-                let title = FootballCalendar.matchDayTitle(offset: offset, date: date)
-                Button {
-                    forward = offset > selectedOffset
-                    selectedOffset = offset
-                } label: {
-                    Text(title)
-                        .font(.body.weight(selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? Color.white : .primary)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background {
-                            if selected {
-                                Capsule().fill(QuietStyle.forest.gradient)
-                                    .matchedGeometryEffect(id: "current", in: dateMotion)
-                            }
+        GeometryReader { area in
+            let count: CGFloat = area.size.width < 345 ? 3 : (area.size.width > 560 ? 7 : 5)
+            let cell = max(1, area.size.width / count)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(FootballCalendar.matchDayOffsets, id: \.self) { offset in
+                            dateCell(offset).frame(width: cell).id(offset)
                         }
-                        .contentShape(Rectangle())
+                    }.scrollTargetLayout()
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(title)
-                .accessibilityValue(FootballTime.day(date))
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .contentMargins(.horizontal, max(0, (area.size.width - cell) / 2), for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollIndicators(.hidden)
+                .onAppear { reader.scrollTo(selectedOffset, anchor: .center) }
+                .onChange(of: area.size.width) { reader.scrollTo(selectedOffset, anchor: .center) }
+                .onChange(of: selectedOffset) {
+                    select?(nil)
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                        reader.scrollTo(selectedOffset, anchor: .center)
+                    }
+                }
             }
         }
-        .padding(4).quietSurface(28)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: selectedOffset)
+        .frame(height: 58).padding(4).quietSurface(23)
         .accessibilityIdentifier("compact-date-strip")
-        .onChange(of: selectedOffset) { select?(nil) }
+    }
+
+    private func dateCell(_ offset: Int) -> some View {
+        let date = FootballCalendar.day(offset: offset, relativeTo: dayAnchor).start
+        let title = FootballCalendar.matchDayTitle(offset: offset, date: date)
+        let selected = selectedOffset == offset
+        return Button {
+            if Date() >= blockedUntil { chooseDay(offset) }
+        } label: {
+            VStack(spacing: 2) {
+                Text(title).font(.caption)
+                Text(FootballTime.day(date)).font(.subheadline.weight(.medium)).monospacedDigit()
+            }
+            .lineLimit(1).minimumScaleFactor(0.72)
+            .foregroundStyle(selected ? Color.white : .primary)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(selected ? QuietStyle.forest : Color.clear, in: RoundedRectangle(cornerRadius: 17))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45, maximumDistance: 9).onEnded { _ in
+            blockedUntil = Date().addingTimeInterval(0.6)
+            presentCalendar()
+        })
+        .accessibilityLabel(title).accessibilityValue(FootballTime.day(date))
+        .accessibilityHint("长按打开比赛日历")
+        .accessibilityAction(named: "打开比赛日历") { presentCalendar() }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func leagueCard(_ league: LeagueID, matches: [FootballMatch]) -> some View {

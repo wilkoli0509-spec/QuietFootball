@@ -184,9 +184,9 @@ final class NativeAcceptanceTests: XCTestCase {
         launch()
         app.buttons["昨天"].tap()
         XCTAssertTrue(app.buttons["match-1010"].waitForExistence(timeout: 10))
-        let calendar = app.buttons["match-calendar"]
+        let calendar = app.buttons["昨天"]
         XCTAssertTrue(calendar.waitForExistence(timeout: 5))
-        calendar.tap()
+        calendar.press(forDuration: 0.8)
         XCTAssertTrue(app.navigationBars["比赛日历"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["日期按北京时间计算"].exists)
         capture("date-01-beijing-calendar")
@@ -618,7 +618,8 @@ final class NativeAcceptanceTests: XCTestCase {
         open("event-player-8109", name: "莱万多夫斯基")
         app.segmentedControls["detail-panels"].buttons["阵容"].tap()
         open("pitch-player-56009", name: "奥巴梅扬")
-        open("roster-player-56001", name: "帕雷尼奥")
+        XCTAssertFalse(app.buttons["roster-player-56001"].exists)
+        open("pitch-player-56001", name: "帕雷尼奥")
         open("roster-player-56013", name: "埃尔顿·莱特")
     }
 

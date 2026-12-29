@@ -31,6 +31,10 @@ struct MatchDetailView: View {
                     FollowMatchTeams(home: match.home, away: match.away, favorites: dependencies.favorites,
                                      localization: dependencies.localization)
                 }
+                if let upcoming = displayedMatch, upcoming.status == .scheduled, upcoming.kickoff > Date() {
+                    PreMatchPreview(match: upcoming, dependencies: dependencies, active: isActive && scenePhase == .active, retry: retry)
+                        .id(upcoming.id)
+                }
                 if let message = model.errorMessage { ErrorRow(message: message) { Task { await reload() } } }
                 if let detail {
                     detailBody(detail, pitch: verifiedPitch, openPlayer: openPlayer)
@@ -121,8 +125,8 @@ struct MatchDetailView: View {
         if let selected {
             MatchDetailSections(detail: detail, localization: dependencies.localization,
                                 visiblePanel: selected, showsHeader: false, openPlayer: openPlayer)
-        } else if model.errorMessage == nil {
-            Text(detail.match.status == .scheduled ? "有阵容或赛况后会显示在这里" : "数据源暂未提供本场的事件、阵容或统计")
+        } else if model.errorMessage == nil && detail.match.status != .scheduled {
+            Text("数据源暂未提供本场的事件、阵容或统计")
                 .font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, 8)
@@ -316,5 +320,152 @@ private struct PitchShotGraphic: View {
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .accessibilityIdentifier("pitch-shot-summary")
+    }
+}
+
+@MainActor
+private struct PreMatchPreview: View {
+    let match: FootballMatch
+    let dependencies: AppDependencies
+    let active: Bool
+    let retry: Int
+    @State private var ranks: [Standing] = []
+    @State private var home: [FootballMatch] = []
+    @State private var away: [FootballMatch] = []
+    @State private var meetings: [FootballMatch] = []
+    @State private var loading = true
+    @State private var failed = false
+    @State private var attempt = 0
+    @State private var showMeetings = false
+    @State private var meetingsLoaded = false
+    @State private var meetingsFailed = false
+    private var key: String { "\(match.id)-\(retry)-\(attempt)-\(active)" }
+
+    var body: some View {
+        Section("赛前预览") {
+            HStack {
+                Label("距开球", systemImage: "clock")
+                Spacer()
+                Text(match.kickoff, style: .relative).monospacedDigit()
+            }
+            .accessibilityIdentifier("prematch-countdown")
+            .task(id: key) { await load() }
+            if ranks.count == 2 {
+                ForEach(ranks) { row in
+                    HStack {
+                        TeamCrest(team: row.team)
+                        Text(dependencies.localization.team(row.team.name))
+                        Spacer()
+                        Text("第\(row.rank)名 · \(row.played)场 \(row.points)分")
+                            .foregroundStyle(.secondary).monospacedDigit()
+                    }.font(.subheadline)
+                }
+            }
+        }
+        Section("近期战绩 · 最近五场可用赛果") {
+            if !home.isEmpty { form(match.home, home) }
+            if !away.isEmpty { form(match.away, away) }
+            if loading { Text("正在读取近期赛果…").font(.footnote).foregroundStyle(.secondary) }
+            else if failed {
+                Button("部分战绩未能加载，点此重试") { attempt += 1 }
+            } else if home.isEmpty || away.isEmpty {
+                Text("部分球队暂无可核实的近期赛果").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        Section {
+            DisclosureGroup("历史交锋", isExpanded: $showMeetings) {
+                if meetingsFailed {
+                    Button("重新加载交锋记录") { attempt += 1 }
+                } else if !meetingsLoaded {
+                    Text("正在读取交锋记录…")
+                } else if meetings.isEmpty {
+                    Text("暂无可核实的交锋记录").foregroundStyle(.secondary)
+                } else {
+                    ForEach(meetings) { row in
+                        if let score = row.score {
+                            VStack(spacing: 4) {
+                                Text(row.kickoff.formatted(.dateTime.year().month().day()))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                HStack {
+                                    Text(dependencies.localization.team(row.home.name)).frame(maxWidth: .infinity)
+                                    Text("\(score.home) - \(score.away)").monospacedDigit()
+                                    Text(dependencies.localization.team(row.away.name)).frame(maxWidth: .infinity)
+                                }.font(.subheadline)
+                            }
+                        }
+                    }
+                }
+            }
+            .task(id: "\(key)-\(showMeetings)") {
+                guard showMeetings, active else { return }
+                meetingsFailed = false
+                do {
+                    let source = dependencies.provider as? any MatchHistorySource
+                    let rows = try await source?.history(before: match, teamID: nil) ?? []
+                    try Task.checkCancellation()
+                    meetings = rows
+                    meetingsLoaded = true
+                } catch { if !Task.isCancelled { meetingsFailed = true } }
+            }
+        }
+    }
+
+    private func form(_ team: Team, _ rows: [FootballMatch]) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                TeamCrest(team: team)
+                Text(dependencies.localization.team(team.name)).font(.subheadline.weight(.medium))
+                Spacer()
+                Text("最近在左").font(.caption2).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 5) {
+                ForEach(rows) { row in
+                    if let score = row.score {
+                        let local = row.home.id == team.id
+                        let opponent = local ? row.away : row.home
+                        let diff = local ? score.home - score.away : score.away - score.home
+                        let result = diff == 0 ? "平" : (diff > 0 ? "胜" : "负")
+                        let color: Color = diff == 0 ? .secondary : (diff > 0 ? QuietStyle.accent : .red)
+                        VStack(spacing: 5) {
+                            TeamCrest(team: opponent, size: 23)
+                            Text("\(score.home)-\(score.away)").monospacedDigit()
+                            Text((local ? "主" : "客") + result)
+                                .foregroundStyle(color).frame(maxWidth: .infinity)
+                                .padding(.vertical, 3).background(color.opacity(0.10), in: Capsule())
+                        }
+                        .font(.caption).frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.7)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("\(FootballTime.day(row.kickoff))，\(dependencies.localization.team(row.home.name)) \(score.home) 比 \(score.away) \(dependencies.localization.team(row.away.name))，\(result)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        guard active else { return }
+        loading = true
+        failed = false
+        if match.leagueID.hasStandings {
+            let cache = dependencies.standingsCache
+            if let table = cache.rows(match.leagueID) {
+                ranks = table.filter { $0.team.id == match.home.id || $0.team.id == match.away.id }
+            }
+        }
+        if let source = dependencies.provider as? any MatchHistorySource {
+            for id in [match.home.id, match.away.id] {
+                guard !Task.isCancelled else { return }
+                do {
+                    let rows = try await source.history(before: match, teamID: id)
+                    try Task.checkCancellation()
+                    if id == match.home.id { home = rows } else { away = rows }
+                } catch { if !Task.isCancelled { failed = true } }
+            }
+        }
+        guard !Task.isCancelled else { return }
+        loading = false
+        if match.leagueID.hasStandings, let rows = try? await dependencies.standingsCache.refresh(match.leagueID, provider: dependencies.provider), !Task.isCancelled {
+            ranks = rows.filter { $0.team.id == match.home.id || $0.team.id == match.away.id }
+        }
     }
 }

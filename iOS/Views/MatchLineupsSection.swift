@@ -3,6 +3,7 @@ import FootballCore
 
 struct MatchLineupsSection: View {
     let lineups: [Lineup]
+    let events: [MatchEvent]
     let match: FootballMatch
     let localization: FootballEntityLocalization
     let openPlayer: (Player, Team) -> Void
@@ -42,27 +43,29 @@ struct MatchLineupsSection: View {
         let team = lineup.teamID == match.home.id ? match.home : match.away
         Text(teamName(lineup) + (lineup.formation.isEmpty ? "" : " · " + lineup.formation))
             .font(.headline)
-        if let rows = lineup.pitchRows, !rows.isEmpty {
-            FormationPitch(rows: rows, starters: lineup.starters, localization: localization, team: team, openPlayer: openPlayer)
+        let changes = events.filter { $0.kind == .substitution && $0.teamID == team.id }
+        if let rows = lineup.pitchRows, !rows.isEmpty,
+           rows.flatMap({ $0 }).sorted() == lineup.starters.map(\.id).sorted() {
+            FormationPitch(rows: rows, starters: lineup.starters, localization: localization, team: team,
+                           changes: changes, openPlayer: openPlayer)
+        } else {
+            ForEach(lineup.starters) { player in playerRow(player, team: team, changes: changes) }
+        }
+        if let substitutes = lineup.substitutes, !substitutes.isEmpty {
+            Text("替补名单").font(.subheadline.bold())
+            ForEach(substitutes) { player in playerRow(player, team: team, changes: changes) }
         }
         if let coach = lineup.coach {
             LabeledContent("主教练", value: coach).font(.subheadline)
         }
-        if lineup.pitchRows != nil { Text("首发名单").font(.subheadline.bold()) }
-        ForEach(lineup.starters) { player in playerRow(player, team: team) }
-        if let substitutes = lineup.substitutes, !substitutes.isEmpty {
-            Text("替补名单").font(.subheadline.bold())
-            ForEach(substitutes) { player in playerRow(player, team: team) }
-        }
     }
 
-    private func playerRow(_ player: Player, team: Team) -> some View {
+    private func playerRow(_ player: Player, team: Team, changes: [MatchEvent]) -> some View {
         Button { openPlayer(player, team) } label: {
             HStack {
-                if player.photoURL != nil {
-                    PlayerAvatar(player: player, team: team, diameter: 32)
-                }
-                if let shirt = player.shirtNumber {
+                PlayerAvatar(player: player, team: team, diameter: 32)
+                    .overlay(alignment: .topLeading) { ChangeArrows(player: player, changes: changes) }
+                if player.photoURL != nil, let shirt = player.shirtNumber {
                     Text("\(shirt)").font(.caption.monospacedDigit().weight(.semibold))
                         .frame(minWidth: 24).foregroundStyle(.secondary)
                 }
@@ -73,5 +76,27 @@ struct MatchLineupsSection: View {
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .combine)
         }.buttonStyle(.plain).accessibilityIdentifier("roster-player-\(player.id)")
+    }
+}
+
+struct ChangeArrows: View {
+    let player: Player
+    let changes: [MatchEvent]
+
+    var body: some View {
+        VStack(spacing: 1) {
+            if changes.contains(where: { $0.incomingPlayer?.id == player.id }) {
+                marker("arrow.up", .green, "换上")
+            }
+            if changes.contains(where: { $0.player?.id == player.id }) {
+                marker("arrow.down", .red, "换下")
+            }
+        }.allowsHitTesting(false)
+    }
+
+    private func marker(_ symbol: String, _ color: Color, _ title: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 10, weight: .heavy))
+            .foregroundStyle(color).frame(width: 15, height: 15)
+            .background(.white, in: Circle()).accessibilityLabel(title)
     }
 }
