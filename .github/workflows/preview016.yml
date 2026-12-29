@@ -192,17 +192,13 @@ jobs:
             sleep "$3"
             xcrun simctl io "$ID" screenshot "images/$1-$2.png"
           }
-          snap scores 0 30
-          snap table 0 14
-          snap cards 0 20
-          snap events 0 14
-          snap stats 0 14
-          snap stats 315 12
-          snap squad 0 16
-          snap squad 290 14
-          snap squad 360 14
-          snap profile 0 12
-          snap events 300 12
+          snap table 0 28
+          snap scores 0 22
+          snap scores 1 16
+          xcrun simctl ui "$ID" appearance dark
+          sleep 4
+          xcrun simctl io "$ID" screenshot images/night.png
+          ls -la ~/Library/Logs/DiagnosticReports/ | head -20 || true
           shasum images/*
       - uses: actions/upload-artifact@v4
         with:
