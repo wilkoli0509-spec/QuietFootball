@@ -1,0 +1,29 @@
+name: Verify data availability
+on:
+  push:
+    branches: [feat/quietfootball-016]
+    paths: [.github/workflows/fields016.yml]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          FD: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          PITCH: ${{ secrets.PITCHAPI_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          async function get(path,fd=false) {
+            const r=await fetch((fd?'https://api.football-data.org/v4/':'https://api.pitchapi.dev/v1/')+path,{headers:fd?{'X-Auth-Token':process.env.FD.trim()}:{'X-API-KEY':process.env.PITCH.trim()},redirect:'error'})
+            if(!r.ok){console.log('DATA',path,r.status);return}
+            const d=await r.json();return fd?d:d.data
+          }
+          const f=await get('competitions/PL/matches?status=FINISHED',true)
+          console.log('DATA',f?.matches?.length,Object.keys(f?.matches?.[0]||{}))
+          const t=await get('teams/63',true)
+          console.log('DATA',JSON.stringify(t?.squad?.find(x=>x.name.includes('Leno'))))
+          const m=(await get('date/2026-12-26?status=all')).matches.find(x=>x.home_team.name==='Fulham')
+          const p=await get('matches/'+m.id+'/players')
+          console.log('DATA',JSON.stringify(p.find(x=>x.stats?.length)||{}).slice(0,1400))
+          console.log('DATA',JSON.stringify(await get('players/'+p.find(x=>x.player.name.includes('Leno')).player.id)))
+          JS
