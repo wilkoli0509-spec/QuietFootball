@@ -1,0 +1,21 @@
+name: Preview iPhone regression
+on:
+  push:
+    branches: [feat/quietfootball-016]
+    paths: [.github/workflows/check016.yml]
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: macos-26-intel
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash Scripts/verify_macos.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-screens
+          path: TestResults/Screenshots/*.png
+          retention-days: 2
