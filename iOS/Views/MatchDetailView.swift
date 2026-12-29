@@ -97,7 +97,11 @@ struct MatchDetailView: View {
         let panels = pitch == nil || basePanels.contains(.statistics) ? basePanels : basePanels + [.statistics]
         let selected = panels.contains(selectedPanel) ? selectedPanel : panels.first
         if panels.count > 1, let selected {
-            Picker("比赛详情栏目", selection: Binding(get: { selected }, set: { selectedPanel = $0 })) {
+            Picker("比赛详情栏目", selection: Binding(get: { panels.contains(selectedPanel) ? selectedPanel : selected }, set: { next in
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { selectedPanel = next }
+            })) {
                 ForEach(panels, id: \.self) { panel in
                     Text(panel == .events ? "赛况" : panel.rawValue).tag(panel)
                 }

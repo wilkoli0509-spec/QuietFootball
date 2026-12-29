@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   upload:
-    runs-on: macos-27
+    runs-on: xcode-27
     env:
       MARKETING_VERSION: '0.1.6'
     timeout-minutes: 53
