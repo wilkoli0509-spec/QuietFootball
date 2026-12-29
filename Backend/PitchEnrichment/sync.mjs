@@ -101,6 +101,8 @@ async function get(path,fd=false){
   }
   return null
 }
+export {join, get, leagues, playerID}
+if (process.argv[1]?.endsWith('/sync.mjs')) {
 const dir='output/v1'
 mkdirSync(dir,{recursive:true})
 const date=n=>new Date(n).toISOString().slice(0,10)
@@ -157,3 +159,4 @@ for(const dt of new Set(queue.map(x=>x.utcDate.slice(0,10)))){
 }
 console.log('REPORT unmatched',JSON.stringify([...misses]).slice(0,900))
 if(process.env.MIN_SAMPLE)assert(totals.joined>=Number(process.env.MIN_SAMPLE)&&sample)
+}
