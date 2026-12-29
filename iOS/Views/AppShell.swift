@@ -100,7 +100,7 @@ struct AppShell: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .navigationSplitViewColumnWidth(min: 300, ideal: UIDevice.current.userInterfaceIdiom == .phone ? 338 : 400, max: 440)
+                    .navigationSplitViewColumnWidth(min: 294, ideal: portrait ? 306 : 374, max: 440)
                 } detail: {
                     if selectedTab == .standings {
                         standings
@@ -137,7 +137,7 @@ struct AppShell: View {
             }
         }
         .onGeometryChange(for: Bool.self, of: { $0.size.height > $0.size.width }) { portrait = $0 }
-        .onGeometryChange(for: Bool.self, of: { $0.size.width >= 680 }) { room = $0 }
+        .onGeometryChange(for: Bool.self, of: { $0.size.width >= 640 }) { room = $0 }
         .tint(QuietStyle.accent)
         .task(id: scenePhase) {
             guard scenePhase == .active, !dependencies.isDemo,

@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26-intel, xcode-27]
+        runner: [xcode-27]
     runs-on: ${{ matrix.runner }}
     env:
       RUNNER_KIND: ${{ matrix.runner }}
@@ -195,10 +195,15 @@ jobs:
           mkdir images
           xcrun simctl ui "$ID" appearance light
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          xcrun simctl help | grep -iE 'fold|pose|display' || true
+          capture() {
+            xcrun simctl io "$ID" screenshot --display=3 "images/inner-$1.png" || true
+            xcrun simctl io "$ID" screenshot --display=1 "images/outer-$1.png" || true
+          }
           snap() {
             SIMCTL_CHILD_PANEL="$1" SIMCTL_CHILD_SHIFT="$2" xcrun simctl launch --terminate-running-process "$ID" com.example.quietfootball -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
             sleep "$3"
-            xcrun simctl io "$ID" screenshot "images/$1-$2.png"
+            capture "$1-$2"
           }
           snap table 0 26
           snap scores 0 20
@@ -208,7 +213,7 @@ jobs:
           snap scores 1 16
           xcrun simctl ui "$ID" appearance dark
           sleep 4
-          xcrun simctl io "$ID" screenshot images/night.png
+          capture night
           shasum images/*
       - uses: actions/upload-artifact@v4
         with:
