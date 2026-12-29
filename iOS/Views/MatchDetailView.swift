@@ -43,9 +43,10 @@ struct MatchDetailView: View {
                     }
                 }
             }
-            .listSectionSpacing(12)
+            .listSectionSpacing(8)
+            .contentMargins(.top, 6, for: .scrollContent)
             .scrollContentBackground(.hidden)
-            .background(QuietStyle.canvas)
+            .background(QuietSky().ignoresSafeArea())
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
         }
         .toolbar(.visible, for: .navigationBar)

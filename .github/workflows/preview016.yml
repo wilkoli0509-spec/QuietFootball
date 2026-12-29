@@ -6,7 +6,13 @@ on:
 permissions: {contents: read}
 jobs:
   photos:
-    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    env:
+      RUNNER_KIND: ${{ matrix.runner }}
     timeout-minutes: 36
     steps:
       - uses: actions/checkout@v4
@@ -86,7 +92,7 @@ jobs:
               var body: some Scene {
                   WindowGroup {
                       Group {
-                          if ["table","cards","scores"].contains(ProcessInfo.processInfo.environment["PANEL"] ?? "") {
+                          if ["table","cards","scores","paired"].contains(ProcessInfo.processInfo.environment["PANEL"] ?? "") {
                               AppShell(dependencies: dependencies)
                           } else {
                               NavigationStack { MatchDetailView(id: 560708, dependencies: dependencies, summary: Sample().detail.match) }
@@ -126,6 +132,7 @@ jobs:
           p.write_text(p.read_text().replace('BIO_COUNTRY',json.dumps(bio.get('nationality',''))).replace('BIO_DATE',json.dumps(bio.get('dateOfBirth',''))))
           p=Path('iOS/Views/AppShell.swift')
           p.write_text(p.read_text().replace('var selectedTab: Page = .scores','var selectedTab: Page = ["table","cards"].contains(ProcessInfo.processInfo.environment["PANEL"] ?? "") ? .standings : .scores'))
+          p.write_text(p.read_text().replace('var scorePath: [FootballDestination] = []','var scorePath: [FootballDestination] = ProcessInfo.processInfo.environment["PANEL"] == "paired" ? [.match(560708)] : []'))
           p=Path('Sources/FootballCore/FootballDataV4.swift')
           p.write_text(p.read_text()+'''
           public enum PreviewFeed {
@@ -144,7 +151,7 @@ jobs:
           ''')
           p=Path('iOS/Views/StandingsView.swift')
           p.write_text(p.read_text().replace('var full = false','var full = ProcessInfo.processInfo.environment["PANEL"] == "cards"'))
-          p=Path('iOS/Views/MatchesView.swift')
+          p=Path('iOS/Views/AppShell.swift')
           p.write_text(p.read_text().replace('var selectedOffset = 0','var selectedOffset = FootballCalendar.matchDayOffset(from: Date(), to: Date(timeIntervalSince1970: 1798297200))'))
           p=Path('iOS/Views/MatchDetailView.swift')
           s=p.read_text().replace('selectedPanel: DetailPanel = .events','selectedPanel: DetailPanel = ProcessInfo.processInfo.environment["PANEL"] == "stats" ? .statistics : (ProcessInfo.processInfo.environment["PANEL"] == "squad" ? .lineups : .events)')
@@ -174,8 +181,9 @@ jobs:
             sleep 12
           done
           head -30 dest
+          grep Duo dest || true
           xcrun simctl list devices available | head -35 || true
-          id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=open("dest").read(); print(max((x["name"]=="iPhone 17 Pro Max","Pro Max" in x["name"],x["name"],x["udid"]) for r,v in json.load(sys.stdin)["devices"].items() if "iOS-" in r for x in v if x["name"].startswith("iPhone") and x["udid"] in d and "Duo" not in x["name"])[-1])')
+          id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json,os; d=open("dest").read(); print(max((x["name"]=="iPhone 17 Pro Max","Pro Max" in x["name"],x["name"],x["udid"]) for r,v in json.load(sys.stdin)["devices"].items() if "iOS-" in r for x in v if x["name"].startswith("iPhone") and x["udid"] in d and (("Duo" in x["name"]) == (os.environ["RUNNER_KIND"]=="xcode-27")))[-1])')
           echo "ID=$id" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$id"
           xcrun simctl boot "$id" || true
@@ -192,16 +200,18 @@ jobs:
             sleep "$3"
             xcrun simctl io "$ID" screenshot "images/$1-$2.png"
           }
-          snap table 0 28
-          snap scores 0 22
+          snap table 0 26
+          snap scores 0 20
+          snap paired 0 20
+          snap stats 0 15
+          snap squad 335 14
           snap scores 1 16
           xcrun simctl ui "$ID" appearance dark
           sleep 4
           xcrun simctl io "$ID" screenshot images/night.png
-          ls -la ~/Library/Logs/DiagnosticReports/ | head -20 || true
           shasum images/*
       - uses: actions/upload-artifact@v4
         with:
-          name: v016-screens
+          name: quiet-${{ matrix.runner }}
           path: images/
           retention-days: 2

@@ -22,7 +22,7 @@ struct StandingsView: View {
         GeometryReader { geometry in
             let regular = horizontalSizeClass == .regular
             let tableWidth = regular ? min(geometry.size.width, 740) : geometry.size.width
-            let rowHeight = regular ? min(48, max(39, (geometry.size.height - 172) / 20)) : 35
+            let rowHeight = regular ? min(48, max(39, (geometry.size.height - 172) / 20)) : 34
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
                     masthead
@@ -51,14 +51,15 @@ struct StandingsView: View {
                     }
                 }
                 .frame(maxWidth: tableWidth, alignment: .topLeading)
-                .background(Color(uiColor: .systemBackground))
+                
                 .frame(maxWidth: .infinity, alignment: .top)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .contentMargins(.bottom, 88, for: .scrollContent)
+            .background(QuietSky().ignoresSafeArea())
             .accessibilityIdentifier("standings-scroll")
             .refreshable { await reload(force: true) }
         }
-        .background(Color(uiColor: .systemBackground))
+        
 
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -85,8 +86,8 @@ struct StandingsView: View {
                             .foregroundStyle(leagueColor)
                     }
                 }
-                .frame(width: 34, height: 34).padding(7)
-                .background(.white, in: RoundedRectangle(cornerRadius: 9))
+                .frame(width: 48, height: 48)
+                
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(dependencies.localization.league(leagueID))
@@ -102,7 +103,7 @@ struct StandingsView: View {
                 if let leaguePicker { leaguePicker() }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 13)
+        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
 
     }
@@ -121,7 +122,7 @@ struct StandingsView: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .systemBackground))
+        
         .overlay(alignment: .bottom) { Divider() }
     }
 

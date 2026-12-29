@@ -32,13 +32,13 @@ struct MatchRow: View {
     var body: some View {
         HStack(spacing: 5) {
             teamLabel(match.home, home: true)
-            TeamCrest(team: match.home)
+            TeamCrest(team: match.home, size: 31)
             VStack(spacing: 2) {
                 if showDate {
                     Text(FootballTime.day(match.kickoff)).font(.caption2).foregroundStyle(.secondary)
                 }
                 Text(resultText)
-                    .font(.title3.weight(.regular)).monospacedDigit()
+                    .font(.title2.weight(.regular)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .contentTransition(reduceMotion ? .identity : .numericText())
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: resultText)
@@ -47,11 +47,11 @@ struct MatchRow: View {
                     .foregroundStyle(match.status.isLive ? Color(uiColor: .systemGreen) : .secondary)
             }
             .frame(width: centerWidth)
-            TeamCrest(team: match.away)
+            TeamCrest(team: match.away, size: 31)
             teamLabel(match.away, home: false)
         }
         .padding(.vertical, 4)
-        .frame(minHeight: 60)
+        .frame(minHeight: 74)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -64,7 +64,7 @@ struct MatchRow: View {
 
     private func teamLabel(_ team: Team, home: Bool) -> some View {
         Text(localization.team(team.name))
-            .font(.subheadline)
+            .font(.callout.weight(.medium)).minimumScaleFactor(0.8)
             .multilineTextAlignment(home ? .trailing : .leading)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: home ? .trailing : .leading)
@@ -151,11 +151,11 @@ struct ScoreLoadingCard: View {
 }
 
 enum QuietStyle {
-    static let forest = Color(red: 0.015, green: 0.39, blue: 0.30)
+    static let forest = Color(red: 0.015, green: 0.43, blue: 0.30)
     static let accent = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.42, green: 0.87, blue: 0.73, alpha: 1)
-            : UIColor(red: 0.015, green: 0.39, blue: 0.30, alpha: 1)
+            : UIColor(red: 0.015, green: 0.43, blue: 0.30, alpha: 1)
     })
     static let canvas = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? .systemGroupedBackground
@@ -182,5 +182,20 @@ private struct QuietSurface: ViewModifier {
 extension View {
     func quietSurface(_ radius: CGFloat) -> some View {
         modifier(QuietSurface(radius: radius))
+    }
+}
+
+struct QuietSky: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        ZStack {
+            Color(uiColor: .systemBackground)
+            if scheme == .light {
+                LinearGradient(colors: [Color.cyan.opacity(0.075), Color.blue.opacity(0.018), Color.cyan.opacity(0.065)],
+                               startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [Color.mint.opacity(0.16), .clear], center: .topTrailing, startRadius: 0, endRadius: 230)
+                RadialGradient(colors: [Color.mint.opacity(0.12), .clear], center: .bottomLeading, startRadius: 0, endRadius: 190)
+            }
+        }.allowsHitTesting(false)
     }
 }

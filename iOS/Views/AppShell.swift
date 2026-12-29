@@ -42,7 +42,34 @@ struct AppShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var portrait = false
     @State private var selectedTab: Page = .scores
-    @State private var selection: FootballDestination?
+    @State private var scorePath: [FootballDestination] = []
+    @State private var followingPath: [FootballDestination] = []
+    @State private var morePath: [FootballDestination] = []
+    @State private var selectedOffset = 0
+    @State private var filter: LeagueID?
+    @State private var liveOnly = false
+    @State private var room = false
+
+    private var split: Bool { width == .regular && room }
+    private var selection: FootballDestination? {
+        get {
+            switch selectedTab {
+            case .scores: scorePath.last
+            case .following: followingPath.last
+            case .more: morePath.last
+            case .standings: nil
+            }
+        }
+        nonmutating set {
+            let path = newValue.map { [$0] } ?? []
+            switch selectedTab {
+            case .scores: scorePath = path
+            case .following: followingPath = path
+            case .more: morePath = path
+            case .standings: break
+            }
+        }
+    }
     @State private var standingsLeague: LeagueID = .premierLeague
     @State private var columns = NavigationSplitViewVisibility.all
 
@@ -50,19 +77,19 @@ struct AppShell: View {
 
     var body: some View {
         Group {
-            if width == .regular && portrait && selectedTab == .standings {
+            if split && (portrait || UIDevice.current.userInterfaceIdiom == .phone) && selectedTab == .standings {
                 VStack(spacing: 0) {
                     regularTabs
                         .background(Color(uiColor: .systemGroupedBackground))
                     standings
                 }
-            } else if width == .regular {
+            } else if split {
                 NavigationSplitView(columnVisibility: $columns) {
                     VStack(spacing: 0) {
                         regularTabs
                         switch selectedTab {
                         case .scores:
-                            MatchesView(dependencies: dependencies, usesSidebarDates: true, select: { selection = $0 })
+                            MatchesView(dependencies: dependencies, offset: $selectedOffset, filter: $filter, live: $liveOnly, usesSidebarDates: true, select: { selection = $0 })
                         case .following:
                             FollowingView(dependencies: dependencies, favorites: dependencies.favorites,
                                           select: { selection = $0 })
@@ -73,26 +100,26 @@ struct AppShell: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .navigationSplitViewColumnWidth(min: 300, ideal: 400, max: 440)
+                    .navigationSplitViewColumnWidth(min: 300, ideal: UIDevice.current.userInterfaceIdiom == .phone ? 338 : 400, max: 440)
                 } detail: {
                     if selectedTab == .standings {
                         standings
                     } else if let selection {
                         selection.view(dependencies: dependencies).id(selection)
                     } else {
-                        ContentUnavailableView("请选择左侧内容", systemImage: "sportscourt")
+                        ContentUnavailableView("选择一场比赛", systemImage: "soccerball", description: Text("在这里查看事件、阵容和统计"))
                     }
                 }
                 .navigationSplitViewStyle(.balanced)
             } else {
                 TabView(selection: $selectedTab) {
-                    NavigationStack {
-                        MatchesView(dependencies: dependencies, isActive: selectedTab == .scores)
+                    NavigationStack(path: $scorePath) {
+                        MatchesView(dependencies: dependencies, offset: $selectedOffset, filter: $filter, live: $liveOnly, isActive: selectedTab == .scores)
                             .navigationDestination(for: FootballDestination.self) {
                                 $0.view(dependencies: dependencies, isActive: selectedTab == .scores)
                             }
                     }.tabItem { Label("比分", systemImage: "sportscourt") }.tag(Page.scores)
-                    NavigationStack {
+                    NavigationStack(path: $followingPath) {
                         FollowingView(dependencies: dependencies, favorites: dependencies.favorites,
                                       isActive: selectedTab == .following)
                             .navigationDestination(for: FootballDestination.self) {
@@ -102,7 +129,7 @@ struct AppShell: View {
                     NavigationStack {
                         standings
                     }.tabItem { Label("积分榜", systemImage: "list.number") }.tag(Page.standings)
-                    NavigationStack {
+                    NavigationStack(path: $morePath) {
                         MoreView(dependencies: dependencies)
                             .navigationDestination(for: FootballDestination.self) { $0.view(dependencies: dependencies) }
                     }.tabItem { Label("更多", systemImage: "ellipsis") }.tag(Page.more)
@@ -110,7 +137,7 @@ struct AppShell: View {
             }
         }
         .onGeometryChange(for: Bool.self, of: { $0.size.height > $0.size.width }) { portrait = $0 }
-        .onChange(of: selectedTab) { selection = nil }
+        .onGeometryChange(for: Bool.self, of: { $0.size.width >= 680 }) { room = $0 }
         .tint(QuietStyle.accent)
         .task(id: scenePhase) {
             guard scenePhase == .active, !dependencies.isDemo,
@@ -142,7 +169,7 @@ struct AppShell: View {
 
     private var standings: some View {
         StandingsView(leagueID: standingsLeague, dependencies: dependencies,
-                      leaguePicker: width == .regular && !portrait ? nil : { AnyView(standingsMenu) })
+                      leaguePicker: split && !portrait && UIDevice.current.userInterfaceIdiom != .phone ? nil : { AnyView(standingsMenu) })
             .id(standingsLeague)
     }
 

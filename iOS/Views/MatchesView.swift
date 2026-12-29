@@ -9,25 +9,27 @@ struct MatchesView: View {
     let select: ((FootballDestination?) -> Void)?
     @ObservedObject private var favorites: FavoritesStore
 
-    init(dependencies: AppDependencies, isActive: Bool = true, usesSidebarDates: Bool = false,
+    init(dependencies: AppDependencies, offset: Binding<Int>, filter: Binding<LeagueID?>, live: Binding<Bool>, isActive: Bool = true, usesSidebarDates: Bool = false,
          select: ((FootballDestination?) -> Void)? = nil) {
         self.dependencies = dependencies
+        _selectedOffset = offset
+        _selectedCompetition = filter
+        _liveOnly = live
         self.isActive = isActive
         self.usesSidebarDates = usesSidebarDates
         self.select = select
         _favorites = ObservedObject(wrappedValue: dependencies.favorites)
     }
     @StateObject private var model = ResourceViewModel<[FootballMatch]>()
-    @State private var selectedOffset = 0
+    @Binding private var selectedOffset: Int
     @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.18))) private var dragX: CGFloat = 0
     @State private var forward = true
-    @State private var datePage = 0
     @State private var dayAnchor = Date()
     @State private var showCalendar = false
     @State private var calendarDraft = Date()
     @State private var isVisible = true
-    @State private var selectedCompetition: LeagueID?
-    @State private var liveOnly = false
+    @Binding private var selectedCompetition: LeagueID?
+    @Binding private var liveOnly: Bool
     @State private var requestedScope: QueryScope?
     private struct QueryScope: Hashable {
         let start: Date
@@ -35,8 +37,6 @@ struct MatchesView: View {
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @ScaledMetric(relativeTo: .headline) private var tabWidth: CGFloat = 76
-    @ScaledMetric(relativeTo: .headline) private var stripHeight: CGFloat = 58
     private var taskKey: String { "\(isActive)-\(isVisible)-\(selectedOffset)-\(selectedCompetition?.rawValue ?? 0)-\(scenePhase)" }
     private var selectedSourceMissing: Bool {
         selectedCompetition?.isChinaCompetition == true && !dependencies.hasChinaFeed
@@ -48,18 +48,22 @@ struct MatchesView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
-                Image(systemName: "soccerball").font(.title2.bold()).foregroundStyle(QuietStyle.accent)
-                Text("静球").font(.system(size: 24, weight: .bold)).tracking(1)
-                Text("QuietFootball").font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .italic().foregroundStyle(QuietStyle.accent)
+                Image(systemName: "soccerball").font(.title.bold()).foregroundStyle(QuietStyle.accent)
+                Text("静球").font(.system(size: 26, weight: .heavy)).italic().tracking(1)
+                Text("QuietFootball").font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .italic().foregroundStyle(.primary)
                 Spacer(minLength: 2)
                 Button {
                     calendarDraft = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start
                     showCalendar = true
                 } label: {
-                    Image(systemName: "calendar")
+                    HStack(spacing: 5) {
+                        Text(FootballTime.day(FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start))
+                            .font(.caption.weight(.semibold)).monospacedDigit()
+                        Image(systemName: "calendar")
+                    }.padding(.horizontal, 11)
                         .font(.body.weight(.medium))
-                        .frame(width: 44, height: 44)
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -72,7 +76,7 @@ struct MatchesView: View {
             dateTabs.padding(.horizontal, 12).padding(.bottom, 4)
             GeometryReader { viewport in
             ScrollView {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 4) {
                     competitionMenu
                     if dependencies.isDemo { MockNotice() }
                     if selectedSourceMissing {
@@ -89,14 +93,15 @@ struct MatchesView: View {
                         .offset(x: reduceMotion ? 0 : dragX)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.27), value: selectedOffset)
                     }
-                }.frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 14)
+                }.frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 3)
                     .frame(minHeight: viewport.size.height, alignment: .top)
-                    .background { dateSwipeSurface }
+                    .contentShape(Rectangle())
             }
             }
+            .simultaneousGesture(dateSwipeGesture)
             .refreshable { await reload() }
         }
-        .background(QuietStyle.canvas.ignoresSafeArea())
+        .background(QuietSky().ignoresSafeArea())
         .navigationTitle("")
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
@@ -123,13 +128,6 @@ struct MatchesView: View {
         }
     }
 
-    private var dateSwipeSurface: some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .simultaneousGesture(dateSwipeGesture)
-            .accessibilityHidden(true)
-    }
-
     private var dateSwipeGesture: some Gesture {
         DragGesture(minimumDistance: 25)
             .updating($dragX) { drag, delta, _ in
@@ -144,7 +142,6 @@ struct MatchesView: View {
                 guard FootballCalendar.matchDayOffsets.contains(next) else { return }
                 forward = next > selectedOffset
                 selectedOffset = next
-                datePage = Int((Double(next + 1) / 3).rounded(.down))
                 select?(nil)
         }
     }
@@ -161,14 +158,14 @@ struct MatchesView: View {
                 .pickerStyle(.inline)
             } label: {
                 Label(selectedCompetition.map { dependencies.localization.league($0) } ?? "全部赛事",
-                      systemImage: "line.3.horizontal.decrease.circle")
+                      systemImage: "chevron.down")
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .minimumScaleFactor(0.75)
                     .padding(.vertical, 7)
                     .padding(.horizontal, 10)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                    
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -177,7 +174,6 @@ struct MatchesView: View {
             Color.clear
                 .frame(minWidth: 2, maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
-                .simultaneousGesture(dateSwipeGesture)
                 .accessibilityElement()
                 .accessibilityLabel("左右滑动切换日期")
                 .accessibilityIdentifier("scores-date-swipe-space")
@@ -296,101 +292,55 @@ struct MatchesView: View {
         dayAnchor = now
         forward = offset > selectedOffset
         selectedOffset = offset
-        datePage = Int((Double(offset + 1) / 3).rounded(.down))
         showCalendar = false
     }
 
+    @Namespace private var dateMotion
     private var dateTabs: some View {
-        GeometryReader { geometry in
-            if usesSidebarDates || geometry.size.width < 335 {
-                compactDateTabs
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal) {
-                        LazyHStack(spacing: 0) {
-                            ForEach(FootballCalendar.matchDayOffsets, id: \.self) { offset in
-                                dayButton(offset, width: geometry.size.width / 5).id(offset)
+        HStack(spacing: 0) {
+            ForEach(-1...1, id: \.self) { offset in
+                let selected = offset == selectedOffset
+                let date = FootballCalendar.day(offset: offset, relativeTo: dayAnchor).start
+                let title = FootballCalendar.matchDayTitle(offset: offset, date: date)
+                Button {
+                    forward = offset > selectedOffset
+                    selectedOffset = offset
+                } label: {
+                    Text(title)
+                        .font(.body.weight(selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color.white : .primary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background {
+                            if selected {
+                                Capsule().fill(QuietStyle.forest.gradient)
+                                    .matchedGeometryEffect(id: "current", in: dateMotion)
                             }
                         }
-                        .padding(.horizontal, max(0, geometry.size.width * 0.4))
-                    }
-                    .scrollIndicators(.hidden)
-                    .onAppear { proxy.scrollTo(selectedOffset, anchor: .center) }
-                    .onChange(of: selectedOffset) {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.27)) { proxy.scrollTo(selectedOffset, anchor: .center) }
-                        select?(nil)
-                    }
-                    .onChange(of: geometry.size.width) { proxy.scrollTo(selectedOffset, anchor: .center) }
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityValue(FootballTime.day(date))
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .frame(height: stripHeight)
-        .quietSurface(22)
-    }
-
-    // A fixed three-date page leaves equal margins without showing clipped weekdays.
-    // Swiping still opens earlier/later days in the original 181-day window.
-    private var compactDateTabs: some View {
-        TabView(selection: $datePage) {
-            ForEach(-30...30, id: \.self) { page in
-                HStack(spacing: 0) {
-                    ForEach((page * 3 - 1)...(page * 3 + 1), id: \.self) { offset in
-                        if FootballCalendar.matchDayOffsets.contains(offset) {
-                            dayButton(offset, expands: true)
-                        } else {
-                            Color.clear.frame(maxWidth: .infinity).accessibilityHidden(true)
-                        }
-                    }
-                }
-                .padding(.horizontal, 12)
-                .tag(page)
-            }
-        }
-        .tabViewStyle(.page(indexDisplayMode: .never))
+        .padding(4).quietSurface(28)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: selectedOffset)
         .accessibilityIdentifier("compact-date-strip")
-        .onAppear { datePage = Int((Double(selectedOffset + 1) / 3).rounded(.down)) }
         .onChange(of: selectedOffset) { select?(nil) }
-    }
-
-    private func dayButton(_ offset: Int, expands: Bool = false, width: CGFloat? = nil) -> some View {
-        let day = FootballCalendar.day(offset: offset, relativeTo: dayAnchor).start
-        let title = FootballCalendar.matchDayTitle(offset: offset, date: day)
-        let date = FootballTime.day(day)
-        let selected = offset == selectedOffset
-        return Button { forward = offset > selectedOffset; selectedOffset = offset } label: {
-            VStack(spacing: 3) {
-                Text(title).font(.caption.weight(.medium))
-                Text(date).font(.subheadline.weight(.medium)).monospacedDigit()
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .foregroundStyle(selected ? Color.white : .primary)
-            .frame(minWidth: expands ? 0 : (width ?? tabWidth), maxWidth: expands ? .infinity : (width ?? tabWidth))
-            .frame(height: stripHeight)
-            .background {
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    .fill(QuietStyle.forest.opacity(selected ? 1 : 0))
-                    .padding(4)
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.19), value: selected)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityValue(date)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func leagueCard(_ league: LeagueID, matches: [FootballMatch]) -> some View {
         let name = dependencies.localization.league(league)
         return VStack(spacing: 0) {
-            leagueHeading(name)
+            leagueHeading(name, count: matches.count, league: league)
             if !matches.isEmpty {
                 Divider()
                 fixtureRows(matches, showsLeague: false)
             }
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        
     }
 
     private func followedCard(_ matches: [FootballMatch]) -> some View {
@@ -404,7 +354,7 @@ struct MatchesView: View {
             Divider()
             fixtureRows(matches, showsLeague: true)
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        
     }
 
     @ViewBuilder
@@ -428,12 +378,16 @@ struct MatchesView: View {
         }
     }
 
-    private func leagueHeading(_ name: String) -> some View {
+    private func leagueHeading(_ name: String, count: Int, league: LeagueID) -> some View {
         HStack(spacing: 4) {
-            Text(name).font(.headline.bold()).foregroundStyle(.primary)
+            Image(systemName: "shield.lefthalf.filled")
+                .foregroundStyle(league == .premierLeague ? Color.purple : QuietStyle.accent)
+                .font(.title2).accessibilityHidden(true)
+            Text(name).font(.title3.bold()).foregroundStyle(.primary)
             Spacer()
+            Text("\(count) 场").font(.caption).foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 9).frame(minHeight: 48).contentShape(Rectangle())
     }
 
     private func reload(refresh: Bool = true, showCache: Bool = true) async {
@@ -476,4 +430,4 @@ struct MatchesView: View {
         }
     }
 }
-#Preview("比赛首页") { NavigationStack { MatchesView(dependencies: .preview()) } }
+#Preview("比赛首页") { NavigationStack { MatchesView(dependencies: .preview(), offset: .constant(0), filter: .constant(nil), live: .constant(false)) } }

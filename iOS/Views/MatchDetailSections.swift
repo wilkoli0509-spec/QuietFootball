@@ -211,7 +211,7 @@ struct MatchDetailHeader: View {
 
     @ViewBuilder private var headerBackground: some View {
         if showsDate {
-            LinearGradient(colors: [Color(red: 0.02, green: 0.32, blue: 0.26),
+            LinearGradient(colors: [Color(red: 0.02, green: 0.45, blue: 0.32),
                                     Color(red: 0.015, green: 0.21, blue: 0.19)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         } else {
@@ -229,7 +229,7 @@ struct MatchDetailHeader: View {
         HStack(spacing: 4) {
             club(match.home)
             VStack(spacing: 5) {
-                Text(result).font(.system(size: 40, weight: .regular)).monospacedDigit()
+                Text(result).font(.system(size: 45, weight: .light)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.52)
                 Text(localization.status(match.status, minute: match.minute))
                     .font(.caption).foregroundStyle(.white.opacity(0.85))
@@ -237,13 +237,13 @@ struct MatchDetailHeader: View {
             .frame(maxWidth: .infinity)
             club(match.away)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 1)
         .accessibilityElement(children: .combine)
     }
 
     private func club(_ team: Team) -> some View {
         VStack(spacing: 6) {
-            TeamCrest(team: team, size: 44)
+            TeamCrest(team: team, size: 49)
             Text(localization.team(team.name)).font(.subheadline.weight(.medium))
                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
         }.frame(maxWidth: .infinity)
