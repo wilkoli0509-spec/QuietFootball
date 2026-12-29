@@ -6,7 +6,7 @@ on:
 permissions: {contents: read}
 jobs:
   photos:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 36
     steps:
       - uses: actions/checkout@v4
@@ -137,6 +137,12 @@ jobs:
       - name: Boot iPhone and build unsigned simulator app
         run: |
           set -eo pipefail
+          export DEVELOPER_DIR="$(python3 - <<'PY'
+          import re,glob
+          print(max((tuple(map(int,m.group(1).split('.'))),p) for p in glob.glob('/Applications/Xcode_*.app') if (m:=re.fullmatch(r'/Applications/Xcode_([0-9.]+)\.app',p)))[1]+'/Contents/Developer')
+          PY
+          )"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           xcodebuild -version
           xcrun simctl list runtimes
           for j in 1 2 3; do
@@ -145,6 +151,7 @@ jobs:
             sleep 12
           done
           head -30 dest
+          xcrun simctl list devices available | head -35 || true
           id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=open("dest").read(); print(max((x["name"]=="iPhone 17 Pro Max","Pro Max" in x["name"],x["name"],x["udid"]) for r,v in json.load(sys.stdin)["devices"].items() if "iOS-" in r for x in v if x["name"].startswith("iPhone") and x["udid"] in d and "Duo" not in x["name"])[-1])')
           echo "ID=$id" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$id"
