@@ -20,7 +20,8 @@ jobs:
           p=Path("Scripts/focused.sh")
           cases = ['testA01SlowScoresShowLoadingKeepRowsAndSeedMatchDetail','testBlankSpaceSwipesChangeDaysInBothDirections','testFollowingTeamFromMatchMovesItsGamesToTopWithoutDuplicates','testMatchDatesDetailAndStandings','testCompetitionMenuListsExpansionAndShowsUnconfiguredSource']
           targets = ' '.join('-only-testing:QuietFootballUITests/NativeAcceptanceTests/'+x for x in cases)
-          p.write_text(p.read_text().replace('CODE_SIGNING_ALLOWED=NO test','CODE_SIGNING_ALLOWED=NO '+targets+' test')+'\nxcrun xcresulttool export attachments --path "$result_path" --output-path TestResults/Screenshots || true\nexit "$test_exit"\n')
+          script=p.read_text().replace('test_exit=0','xcrun simctl bootstatus "$SIMULATOR_ID" -b\\nsleep 20\\ntest_exit=0'.replace('\\n',chr(10)))
+          p.write_text(script.replace('CODE_SIGNING_ALLOWED=NO test','CODE_SIGNING_ALLOWED=NO '+targets+' test')+'\nxcrun xcresulttool export attachments --path "$result_path" --output-path TestResults/Screenshots || true\nexit "$test_exit"\n')
           PY
           bash Scripts/focused.sh
       - uses: actions/upload-artifact@v4
