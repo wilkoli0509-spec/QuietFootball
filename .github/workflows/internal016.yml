@@ -1,4 +1,4 @@
-name: Quiet 0.1.6 internal delivery
+name: Quiet 0.1.6 internal delivery - match preview and calendar
 on:
   push:
     branches: [feat/quiet-glass-016]
