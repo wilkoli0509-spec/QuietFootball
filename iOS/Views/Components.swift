@@ -2,6 +2,7 @@ import SwiftUI
 import FootballCore
 
 enum FootballTime {
+    static func historyDay(_ date: Date) -> String { formatted(date, pattern: "yyyy年M月d日") }
     static func day(_ date: Date) -> String { formatted(date, pattern: "M月d日") }
     static func time(_ date: Date) -> String { formatted(date, pattern: "HH:mm") }
     static func date(_ date: Date) -> String { formatted(date, pattern: "M月d日 HH:mm") }

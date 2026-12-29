@@ -335,7 +335,7 @@ struct MatchesView: View {
         } label: {
             VStack(spacing: 2) {
                 Text(title).font(.caption)
-                Text(FootballTime.day(date)).font(.subheadline.weight(.medium)).monospacedDigit()
+                Text(FootballTime.day(date)).font(.caption.weight(.semibold)).monospacedDigit()
             }
             .lineLimit(1).minimumScaleFactor(0.72)
             .foregroundStyle(selected ? Color.white : .primary)
@@ -413,6 +413,20 @@ struct MatchesView: View {
         .padding(.horizontal, 9).frame(minHeight: 48).contentShape(Rectangle())
     }
 
+    nonisolated private static func uniqueGames(_ games: [FootballMatch]) -> [FootballMatch] {
+        var indices = [Int: Int]()
+        var result = [FootballMatch]()
+        for game in games {
+            if let index = indices[game.id] {
+                if game.updatedAt > result[index].updatedAt { result[index] = game }
+            } else {
+                indices[game.id] = result.count
+                result.append(game)
+            }
+        }
+        return result
+    }
+
     private func reload(refresh: Bool = true, showCache: Bool = true) async {
         guard !selectedSourceMissing else { return }
         dayAnchor = Date()
@@ -426,7 +440,7 @@ struct MatchesView: View {
         if clear || (showCache && model.value == nil) {
             loadCache = {
                 let cached = await provider.cachedMatches(on: interval)
-                return cached?.filter { competition == nil || $0.leagueID == competition }
+                return cached.map { Self.uniqueGames($0.filter { competition == nil || $0.leagueID == competition }) }
             }
         } else { loadCache = nil }
         let anchor = dayAnchor
@@ -442,14 +456,14 @@ struct MatchesView: View {
         await model.load(clear: clear, cached: loadCache, retryAfter: retryAfter) {
             if let combined = provider as? CompetitionFootballProvider {
                 if useNearbyWindow {
-                    return try await combined.browseMatchDay(interval, relativeTo: anchor, competition: competition)
+                    return Self.uniqueGames(try await combined.browseMatchDay(interval, relativeTo: anchor, competition: competition))
                 }
-                return try await combined.query(in: interval, competition: competition, fresh: refresh)
+                return Self.uniqueGames(try await combined.query(in: interval, competition: competition, fresh: refresh))
             }
             let matches: [FootballMatch]
             if refresh { matches = try await provider.refreshMatches(in: interval, teamIDs: nil) }
             else { matches = try await provider.matches(in: interval, teamIDs: nil) }
-            return matches.filter { competition == nil || $0.leagueID == competition }
+            return Self.uniqueGames(matches.filter { competition == nil || $0.leagueID == competition })
         }
     }
 }

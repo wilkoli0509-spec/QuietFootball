@@ -51,7 +51,10 @@ jobs:
               console.log('head-to-head',h.matches.length)
               history.push(...h.matches)
             }catch{ console.log('No head-to-head access') }
-            matches.matches.push(next,...history)
+            const all='iOS/Assets.xcassets/PreviewHistory.dataset'
+            fs.mkdirSync(all,{recursive:true})
+            fs.writeFileSync(all+'/value', JSON.stringify({matches:[next,...history]}))
+            fs.writeFileSync(all+'/Contents.json',JSON.stringify({info:{version:1,author:'xcode'},data:[{idiom:'universal',filename:'value'}]}))
           }
           const leno=(await get('teams/63')).squad.find(x=>x.name==='Bernd Leno')
           const dir='iOS/Assets.xcassets/PreviewTable.dataset'
@@ -90,12 +93,12 @@ jobs:
                   return try PreviewFeed.matches(bytes).filter { interval.contains($0.kickoff) }
               }
               func history(before match: FootballMatch, teamID: Int?) async throws -> [FootballMatch] {
-                  let bytes = await MainActor.run { NSDataAsset(name: "PreviewScores")!.data }
+                  let bytes = await MainActor.run { NSDataAsset(name: "PreviewHistory")!.data }
                   return match.pastResults(try PreviewFeed.matches(bytes), for: teamID, now: Date())
               }
               func matchDetail(id: Int) async throws -> MatchDetail {
                   if id == 560708 { return detail }
-                  let bytes = await MainActor.run { NSDataAsset(name: "PreviewScores")!.data }
+                  let bytes = await MainActor.run { NSDataAsset(name: "PreviewHistory")!.data }
                   let next = try PreviewFeed.matches(bytes).first { $0.status == .scheduled && $0.kickoff > Date() }!
                   let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(next))
                   let data = try JSONSerialization.data(withJSONObject: ["match":json,"events":[],"statistics":[],"lineups":[]] as [String:Any])
@@ -121,7 +124,7 @@ jobs:
                           if ["table","cards","scores","paired"].contains(ProcessInfo.processInfo.environment["PANEL"] ?? "") {
                               AppShell(dependencies: dependencies)
                           } else if ProcessInfo.processInfo.environment["PANEL"] == "future" {
-                              if let data = NSDataAsset(name: "PreviewScores")?.data,
+                              if let data = NSDataAsset(name: "PreviewHistory")?.data,
                                  let next = try? PreviewFeed.matches(data).first(where: { $0.status == .scheduled && $0.kickoff > Date() }) {
                                   NavigationStack { MatchDetailView(id: next.id, dependencies: dependencies, summary: next) }
                               }
@@ -237,6 +240,7 @@ jobs:
           snap squad 305 23
           snap squad 855 23
           snap future 0 24
+          snap future 280 20
           snap scores 1 20
           shasum images/*
       - uses: actions/upload-artifact@v4

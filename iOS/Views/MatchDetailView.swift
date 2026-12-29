@@ -384,7 +384,7 @@ private struct PreMatchPreview: View {
                     ForEach(meetings) { row in
                         if let score = row.score {
                             VStack(spacing: 4) {
-                                Text(row.kickoff.formatted(.dateTime.year().month().day()))
+                                Text(FootballTime.historyDay(row.kickoff))
                                     .font(.caption).foregroundStyle(.secondary)
                                 HStack {
                                     Text(dependencies.localization.team(row.home.name)).frame(maxWidth: .infinity)
@@ -416,7 +416,7 @@ private struct PreMatchPreview: View {
                 TeamCrest(team: team)
                 Text(dependencies.localization.team(team.name)).font(.subheadline.weight(.medium))
                 Spacer()
-                Text("最近在左").font(.caption2).foregroundStyle(.secondary)
+                Text("左侧最新 · 主队在前").font(.caption2).foregroundStyle(.secondary)
             }
             HStack(spacing: 5) {
                 ForEach(rows) { row in
@@ -442,6 +442,10 @@ private struct PreMatchPreview: View {
         }
     }
 
+    private func ordered(_ table: [Standing]) -> [Standing] {
+        [match.home.id, match.away.id].compactMap { id in table.first { $0.team.id == id } }
+    }
+
     private func load() async {
         guard active else { return }
         loading = true
@@ -449,7 +453,7 @@ private struct PreMatchPreview: View {
         if match.leagueID.hasStandings {
             let cache = dependencies.standingsCache
             if let table = cache.rows(match.leagueID) {
-                ranks = table.filter { $0.team.id == match.home.id || $0.team.id == match.away.id }
+                ranks = ordered(table)
             }
         }
         if let source = dependencies.provider as? any MatchHistorySource {
@@ -465,7 +469,7 @@ private struct PreMatchPreview: View {
         guard !Task.isCancelled else { return }
         loading = false
         if match.leagueID.hasStandings, let rows = try? await dependencies.standingsCache.refresh(match.leagueID, provider: dependencies.provider), !Task.isCancelled {
-            ranks = rows.filter { $0.team.id == match.home.id || $0.team.id == match.away.id }
+            ranks = ordered(rows)
         }
     }
 }
