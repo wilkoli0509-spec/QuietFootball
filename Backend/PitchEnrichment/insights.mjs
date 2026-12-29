@@ -1,6 +1,13 @@
 import {join, get, leagues, playerID} from './sync.mjs'
 import {existsSync,readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {setTimeout as pause} from 'node:timers/promises'
+// Explicitly reviewed kick-off differences for the seasonal card ledger only.
+// Neither the original score feed nor the match detail join uses these substitutions.
+const reviewed=new Map([
+ ['PD|2026-08-19T19:00:00Z|Club Atlético de Madrid|Málaga CF|2-0','2026-08-19T19:05:00Z'],
+ ['SA|2026-10-25T17:00:00Z|US Lecce|Juventus FC|0-2','2026-10-25T17:05:00Z'],
+ ['FL1|2026-08-28T18:45:00Z|Lille OSC|Paris Saint-Germain FC|2-2','2026-08-28T19:00:00Z']
+])
 const dates=new Map()
 const root='out/season'
 mkdirSync(root,{recursive:true})
@@ -53,7 +60,9 @@ for(const [i,code] of Object.keys(leagues).entries()){
   if(!game||game.fingerprint!==fingerprint){
     const date=f.utcDate.slice(0,10)
     if(!dates.has(date))dates.set(date,(await get('date/'+date+'?status=all'))?.matches||[])
-    const m=join(f,dates.get(date))
+    const key=[code,f.utcDate,f.homeTeam.name,f.awayTeam.name,f.score.fullTime.home+'-'+f.score.fullTime.away].join('|')
+    const kickoff=reviewed.get(key)
+    const m=join(f,dates.get(date))??(kickoff?join({...f,utcDate:kickoff},dates.get(date)):null)
     if(!m){
       const peers=dates.get(date).filter(x=>x.league.id===leagues[code]||x.league.name===leagues[code])
       console.log('REPORT missing',code,f.utcDate,f.homeTeam.name,f.awayTeam.name,f.score.fullTime,JSON.stringify(peers.map(x=>[x.home_team.name,x.away_team.name,x.time_utc,x.score_home,x.score_away])))
