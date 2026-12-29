@@ -1,4 +1,4 @@
-name: Preview season aggregates
+name: Verify seasonal card coverage
 on:
   push:
     branches: [feat/quietfootball-016]
