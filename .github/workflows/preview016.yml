@@ -94,6 +94,9 @@ jobs:
                       Group {
                           if ["table","cards","scores","paired"].contains(ProcessInfo.processInfo.environment["PANEL"] ?? "") {
                               AppShell(dependencies: dependencies)
+                                  .frame(width: ProcessInfo.processInfo.environment["SHIFT"] == "669" ? 669 : 951, height: ProcessInfo.processInfo.environment["SHIFT"] == "669" ? 951 : 669)
+                                  .background(Color(uiColor: .systemBackground))
+                                  .clipped()
                           } else {
                               NavigationStack { MatchDetailView(id: 560708, dependencies: dependencies, summary: Sample().detail.match) }
                           }
@@ -116,7 +119,7 @@ jobs:
                               return nil
                           }
                           if let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first(where: { $0.isKeyWindow }),
-                             let list = find(window), let delta = Double(ProcessInfo.processInfo.environment["SHIFT"] ?? ""), delta > 0 {
+                             let list = find(window), let delta = Double(ProcessInfo.processInfo.environment["SHIFT"] ?? ""), delta > 0, delta < 600 {
                               list.setContentOffset(CGPoint(x:0,y:min(list.contentSize.height-list.bounds.height+list.adjustedContentInset.bottom, CGFloat(delta)-list.adjustedContentInset.top)), animated:false)
                           }
                       }
@@ -133,6 +136,7 @@ jobs:
           p=Path('iOS/Views/AppShell.swift')
           p.write_text(p.read_text().replace('var selectedTab: Page = .scores','var selectedTab: Page = ["table","cards"].contains(ProcessInfo.processInfo.environment["PANEL"] ?? "") ? .standings : .scores'))
           p.write_text(p.read_text().replace('var scorePath: [FootballDestination] = []','var scorePath: [FootballDestination] = ProcessInfo.processInfo.environment["PANEL"] == "paired" ? [.match(560708)] : []'))
+          p.write_text(p.read_text().replace('portrait || UIDevice.current.userInterfaceIdiom == .phone','portrait || true').replace('UIDevice.current.userInterfaceIdiom != .phone','false'))
           p=Path('Sources/FootballCore/FootballDataV4.swift')
           p.write_text(p.read_text()+'''
           public enum PreviewFeed {
@@ -183,7 +187,7 @@ jobs:
           head -30 dest
           grep Duo dest || true
           xcrun simctl list devices available | head -35 || true
-          id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json,os; d=open("dest").read(); print(max((x["name"]=="iPhone 17 Pro Max","Pro Max" in x["name"],x["name"],x["udid"]) for r,v in json.load(sys.stdin)["devices"].items() if "iOS-" in r for x in v if x["name"].startswith("iPhone") and x["udid"] in d and (("Duo" in x["name"]) == (os.environ["RUNNER_KIND"]=="xcode-27")))[-1])')
+          id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json,os; d=open("dest").read(); print(max(("13-inch" in x["name"],"Pro Max" in x["name"],x["name"],x["udid"]) for r,v in json.load(sys.stdin)["devices"].items() if "iOS-" in r for x in v if x["name"].startswith("iPad") and x["udid"] in d )[-1])')
           echo "ID=$id" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$id"
           xcrun simctl boot "$id" || true
@@ -196,27 +200,14 @@ jobs:
           xcrun simctl ui "$ID" appearance light
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           xcrun simctl help | grep -iE 'fold|pose|display' || true
-          capture() {
-            xcrun simctl io "$ID" screenshot --display=3 "images/inner-$1.png" || true
-            xcrun simctl io "$ID" screenshot --display=1 "images/outer-$1.png" || true
-          }
-          snap() {
-            SIMCTL_CHILD_PANEL="$1" SIMCTL_CHILD_SHIFT="$2" xcrun simctl launch --terminate-running-process "$ID" com.example.quietfootball -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-            sleep "$3"
-            capture "$1-$2"
-          }
-          snap table 0 26
-          snap scores 0 20
-          snap paired 0 20
-          snap stats 0 15
-          snap squad 335 14
-          snap scores 1 16
-          xcrun simctl ui "$ID" appearance dark
-          sleep 4
-          capture night
+          for width in 951 669; do
+            SIMCTL_CHILD_PANEL=paired SIMCTL_CHILD_SHIFT="$width" xcrun simctl launch --terminate-running-process "$ID" com.example.quietfootball -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+            sleep 24
+            xcrun simctl io "$ID" screenshot "images/layout-$width.png"
+          done
           shasum images/*
       - uses: actions/upload-artifact@v4
         with:
-          name: quiet-${{ matrix.runner }}
+          name: layout-widths
           path: images/
           retention-days: 2
