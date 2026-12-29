@@ -7,10 +7,10 @@ permissions:
   contents: read
 concurrency:
   group: quietfootball-testflight
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   upload:
-    runs-on: xcode-27
+    runs-on: macos-27
     env:
       MARKETING_VERSION: '0.1.6'
     timeout-minutes: 53

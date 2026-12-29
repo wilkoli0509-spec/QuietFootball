@@ -49,9 +49,13 @@ struct MatchesView: View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "soccerball").font(.title.bold()).foregroundStyle(QuietStyle.accent)
-                Text("静球").font(.system(size: 26, weight: .heavy)).italic().tracking(1)
-                Text("QuietFootball").font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .italic().foregroundStyle(.primary)
+                Text("静球").font(.system(size: 26, weight: .heavy)).italic().tracking(1).fixedSize(horizontal: true, vertical: false)
+                ViewThatFits(in: .horizontal) {
+                    Text("QuietFootball").font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .italic().fixedSize()
+                    Text("QF").font(.subheadline.bold()).italic().fixedSize()
+                    Color.clear.frame(width: 0, height: 1)
+                }
                 Spacer(minLength: 2)
                 Button {
                     calendarDraft = FootballCalendar.day(offset: selectedOffset, relativeTo: dayAnchor).start
@@ -68,11 +72,12 @@ struct MatchesView: View {
                 }
                 .buttonStyle(.plain)
                 .quietSurface(22)
+                .fixedSize(horizontal: true, vertical: false).layoutPriority(2)
                 .accessibilityLabel("打开比赛日历")
                 .accessibilityIdentifier("match-calendar")
             }
             .lineLimit(1).minimumScaleFactor(0.75)
-            .padding(.horizontal, 18).padding(.vertical, 10)
+            .padding(.horizontal, usesSidebarDates ? 12 : 18).padding(.vertical, 10)
             dateTabs.padding(.horizontal, 12).padding(.bottom, 4)
             GeometryReader { viewport in
             ScrollView {

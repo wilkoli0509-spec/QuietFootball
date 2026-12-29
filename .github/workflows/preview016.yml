@@ -200,9 +200,9 @@ jobs:
           xcrun simctl ui "$ID" appearance light
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           xcrun simctl help | grep -iE 'fold|pose|display' || true
-          for width in 951 669; do
+          for width in 669 951; do
             SIMCTL_CHILD_PANEL=paired SIMCTL_CHILD_SHIFT="$width" xcrun simctl launch --terminate-running-process "$ID" com.example.quietfootball -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-            sleep 24
+            sleep 65
             xcrun simctl io "$ID" screenshot "images/layout-$width.png"
           done
           shasum images/*
