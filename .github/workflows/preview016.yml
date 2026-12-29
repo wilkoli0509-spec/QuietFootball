@@ -31,13 +31,16 @@ jobs:
             return response.json()
           }
           const table=await get('competitions/PL/standings')
-          const rows=table.standings.find(x=>x.type==='TOTAL').table.map(r=>({
-            rank:r.position,team:{id:r.team.id,leagueID:1,name:{id:r.team.id,officialName:r.team.name,shortName:r.team.shortName},crestURL:r.team.crest},played:r.playedGames,won:r.won,lost:r.lost,drawn:r.draw,goalDifference:r.goalDifference,points:r.points,goalsFor:r.goalsFor,goalsAgainst:r.goalsAgainst,seasonLabel:table.season.startDate.slice(0,4)+'/'+table.season.endDate.slice(2,4),competitionEmblem:table.competition.emblem}))
+          const matches=await get('matches?dateFrom=2026-12-26&dateTo=2026-12-27&competitions=PL')
           const leno=(await get('teams/63')).squad.find(x=>x.name==='Bernd Leno')
           const dir='iOS/Assets.xcassets/PreviewTable.dataset'
           fs.mkdirSync(dir,{recursive:true})
-          fs.writeFileSync(dir+'/value',JSON.stringify(rows))
+          fs.writeFileSync(dir+'/value',JSON.stringify(table))
           fs.writeFileSync(dir+'/Contents.json',JSON.stringify({info:{version:1,author:'xcode'},data:[{idiom:'universal',filename:'value'}]}))
+          const fixtures=dir.replace('PreviewTable','PreviewScores')
+          fs.mkdirSync(fixtures,{recursive:true})
+          fs.copyFileSync(dir+'/Contents.json',fixtures+'/Contents.json')
+          fs.writeFileSync(fixtures+'/value',JSON.stringify(matches))
           if(leno) fs.writeFileSync('sample-bio.json',JSON.stringify({nationality:leno.nationality,dateOfBirth:leno.dateOfBirth}))
           JS
       - name: Set up isolated navigation and match source
@@ -61,11 +64,14 @@ jobs:
                   decoder.dateDecodingStrategy = .secondsSince1970
                   detail = try! decoder.decode(MatchDetail.self, from: Data(json.utf8))
               }
-              func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] { [detail.match] }
+              func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
+                  let bytes = await MainActor.run { NSDataAsset(name: "PreviewScores")!.data }
+                  return try PreviewFeed.matches(bytes).filter { interval.contains($0.kickoff) }
+              }
               func matchDetail(id: Int) async throws -> MatchDetail { detail }
               func standings(for leagueID: LeagueID) async throws -> [Standing] {
                   let data = await MainActor.run { NSDataAsset(name: "PreviewTable")!.data }
-                  return try JSONDecoder().decode([Standing].self, from: data)
+                  return try PreviewFeed.table(data)
               }
               func playerProfile(_ p: Player, teamID: Int) async -> Player {
                   guard teamID == 63, p.officialName == "Bernd Leno" else { return p }
@@ -79,14 +85,11 @@ jobs:
               @StateObject private var dependencies = AppDependencies(provider: Sample())
               var body: some Scene {
                   WindowGroup {
-                      NavigationStack {
-                          switch ProcessInfo.processInfo.environment["PANEL"] {
-                          case "table", "cards":
-                              StandingsView(leagueID: .premierLeague, dependencies: dependencies)
-                          case "scores":
-                              MatchesView(dependencies: dependencies)
-                          default:
-                              MatchDetailView(id: 560708, dependencies: dependencies, summary: Sample().detail.match)
+                      Group {
+                          if ["table","cards","scores"].contains(ProcessInfo.processInfo.environment["PANEL"] ?? "") {
+                              AppShell(dependencies: dependencies)
+                          } else {
+                              NavigationStack { MatchDetailView(id: 560708, dependencies: dependencies, summary: Sample().detail.match) }
                           }
                       }
                       .environment(\.locale, Locale(identifier: "zh_Hans_CN"))
@@ -121,6 +124,24 @@ jobs:
           bio=json.loads(Path('sample-bio.json').read_text()) if Path('sample-bio.json').exists() else {}
           p=Path('iOS/App/QuietFootballApp.swift')
           p.write_text(p.read_text().replace('BIO_COUNTRY',json.dumps(bio.get('nationality',''))).replace('BIO_DATE',json.dumps(bio.get('dateOfBirth',''))))
+          p=Path('iOS/Views/AppShell.swift')
+          p.write_text(p.read_text().replace('var selectedTab: Page = .scores','var selectedTab: Page = ["table","cards"].contains(ProcessInfo.processInfo.environment["PANEL"] ?? "") ? .standings : .scores'))
+          p=Path('Sources/FootballCore/FootballDataV4.swift')
+          p.write_text(p.read_text()+'''
+          public enum PreviewFeed {
+              public static func table(_ bytes: Data) throws -> [Standing] {
+                  let data = try JSONDecoder().decode(FootballDataV4.Standings.self, from: bytes)
+                  return data.standings.first(where: { $0.type == "TOTAL" })?.table.compactMap {
+                      $0.standing(in: .premierLeague, season: data.season?.label, emblem: data.competition.emblem.flatMap(URL.init(string:)))
+                  } ?? []
+              }
+              public static func matches(_ bytes: Data) throws -> [FootballMatch] {
+                  let decoder = JSONDecoder()
+                  decoder.dateDecodingStrategy = .iso8601
+                  return try decoder.decode(FootballDataV4.Matches.self, from: bytes).matches.compactMap { $0.summary(received: Date()) }
+              }
+          }
+          ''')
           p=Path('iOS/Views/StandingsView.swift')
           p.write_text(p.read_text().replace('var full = false','var full = ProcessInfo.processInfo.environment["PANEL"] == "cards"'))
           p=Path('iOS/Views/MatchesView.swift')
@@ -174,15 +195,6 @@ jobs:
           snap scores 0 30
           snap table 0 14
           snap cards 0 20
-          snap events 0 14
-          snap squad 0 16
-          snap squad 230 14
-          snap stats 0 10
-          snap stats 350 10
-          snap squad 960 14
-          snap profile 0 12
-          snap events 300 12
-          snap squad 300 12
           shasum images/*
       - uses: actions/upload-artifact@v4
         with:
