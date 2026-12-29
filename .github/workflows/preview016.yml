@@ -6,7 +6,7 @@ on:
 permissions: {contents: read}
 jobs:
   photos:
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 36
     steps:
       - uses: actions/checkout@v4
@@ -137,7 +137,14 @@ jobs:
       - name: Boot iPhone and build unsigned simulator app
         run: |
           set -eo pipefail
-          xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball -showdestinations > dest
+          xcodebuild -version
+          xcrun simctl list runtimes
+          for j in 1 2 3; do
+            xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball -showdestinations > dest
+            if grep -q "name:iPhone" dest; then break; fi
+            sleep 12
+          done
+          head -30 dest
           id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=open("dest").read(); print(max((x["name"]=="iPhone 17 Pro Max","Pro Max" in x["name"],x["name"],x["udid"]) for r,v in json.load(sys.stdin)["devices"].items() if "iOS-" in r for x in v if x["name"].startswith("iPhone") and x["udid"] in d and "Duo" not in x["name"])[-1])')
           echo "ID=$id" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$id"
