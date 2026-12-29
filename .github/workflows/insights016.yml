@@ -26,6 +26,23 @@ jobs:
           FD: ${{ secrets.FOOTBALL_DATA_TOKEN }}
           PITCH_KEY: ${{ secrets.PITCHAPI_API_KEY }}
         run: node Backend/PitchEnrichment/insights.mjs
+      - run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const list=fs.readdirSync('out/performance')
+          let total=0,verified=0
+          for(const path of list){
+            const d=JSON.parse(fs.readFileSync('out/performance/'+path))
+            const source=JSON.parse(fs.readFileSync('cache/v1/'+path))
+            if(d.matchID!==source.matchID||d.kickoff!==source.kickoffEpoch)throw Error(path)
+            const squad=source.lineups.flatMap(x=>[...x.starters,...x.substitutes]).map(x=>x.id)
+            for(const key of Object.keys(d.players)){
+              total++
+              if(squad.includes(Number(key)))verified++
+            }
+          }
+          console.log("REPORT performance",list.length,total,verified)
+          JS
       - working-directory: out
         run: |
           git config user.name "github-actions[bot]"
