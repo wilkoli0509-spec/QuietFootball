@@ -59,7 +59,10 @@ jobs:
             if(apps.length!==1)throw Error('Expected exactly one QuietFootball app, found '+apps.length)
             const app=apps[0], recent=await builds(app.id)
             if(!recent.length)throw Error('Missing build history')
-            const n=Math.max(...recent.map(x=>parseInt(x.attributes.version,10)))+1
+            const n=41
+            const exists=recent.find(x=>x.attributes.version===String(n))
+            if(exists)appendFileSync(e.GITHUB_ENV,'ALREADY_SENT=yes\n')
+            else if(Math.max(...recent.map(x=>parseInt(x.attributes.version,10)))!==40)throw Error('Build history changed')
             if(!Number.isSafeInteger(n))throw Error('Build version format')
             if(!/^[a-z0-9.-]+$/i.test(app.attributes.bundleId))throw Error('Bundle format')
             console.log('Next internal build',n)
@@ -141,6 +144,7 @@ jobs:
           bundle('ChinaFeedURL', relay)
           PYTHON
       - name: Archive, sign and upload to App Store Connect
+        if: env.ALREADY_SENT != 'yes' 
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
