@@ -58,12 +58,13 @@ struct MatchesView: View {
                         ContentUnavailableView("数据源未接入", systemImage: "antenna.radiowaves.left.and.right.slash",
                                                description: Text("中超和中国足协杯需要配置独立的数据源。"))
                     } else {
-                        ZStack(alignment: .top) {
-                            fixtureCards.id(visibleScope)
-                                .transition(reduceMotion ? .identity : .asymmetric(
+                        VStack(spacing: 12) {
+                            fixtureCards
+                        }
+                        .id(visibleScope)
+                        .transition(reduceMotion ? .identity : .asymmetric(
                                     insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
                                     removal: .opacity))
-                        }
                         .offset(x: reduceMotion ? 0 : dragX)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.27), value: selectedOffset)
                     }
