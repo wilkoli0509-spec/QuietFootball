@@ -11,6 +11,7 @@ struct PlayerProfileHost<Content: View>: View {
     let localization: FootballEntityLocalization
     var provider: (any FootballDataProvider)? = nil
     var isDemo: Bool
+    var match: FootballMatch? = nil
     @ViewBuilder let content: (@escaping (Player, Team) -> Void) -> Content
     @State private var selection: PlayerSelection?
 
@@ -18,7 +19,7 @@ struct PlayerProfileHost<Content: View>: View {
         content { selection = PlayerSelection(player: $0, team: $1) }
             .sheet(item: $selection) { selected in
                 NavigationStack {
-                    PlayerProfileView(selection: selected, localization: localization, provider: provider, isDemo: isDemo)
+                    PlayerProfileView(selection: selected, localization: localization, provider: provider, isDemo: isDemo, match: match)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) { Button("完成") { selection = nil } }
                         }
@@ -33,6 +34,17 @@ private struct PlayerProfileView: View {
     let localization: FootballEntityLocalization
     let provider: (any FootballDataProvider)?
     let isDemo: Bool
+    let match: FootballMatch?
+    @State private var stats: [String: Double] = [:]
+    private struct Performance: Decodable {
+        let matchID: Int
+        let kickoff: Double
+        let players: [String: [String: Double]]
+    }
+    private var measures: [String] {
+        ["minutes_played", "goals", "assists", "saves", "total_shots", "accurate_passes", "chances_created", "touches", "recoveries", "tackles_won", "expected_goals"].filter { stats[$0] != nil }
+    }
+    private let labels = ["minutes_played":"出场分钟","goals":"进球","assists":"助攻","saves":"扑救","total_shots":"射门","accurate_passes":"成功传球","chances_created":"创造机会","touches":"触球","recoveries":"夺回球权","tackles_won":"抢断成功","expected_goals":"预期进球"]
     @State private var enriched: Player?
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -41,17 +53,36 @@ private struct PlayerProfileView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                PlayerAvatar(player: player, team: selection.team, diameter: 88)
+                PlayerAvatar(player: player, team: selection.team, diameter: 104)
                 Text(localization.player(player)).font(.title2.bold())
+                if localization.player(player) != player.officialName {
+                    Text(player.officialName).font(.subheadline).foregroundStyle(.secondary)
+                }
                 Text(localization.team(selection.team.name)).font(.subheadline).foregroundStyle(.secondary)
                 if isDemo { Text("虚拟数据演示").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity).padding(.vertical, 24)
+            if !measures.isEmpty {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("本场表现").font(.headline)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 16) {
+                        ForEach(measures, id: \.self) { key in
+                            VStack(spacing: 4) {
+                                Text((stats[key] ?? 0).formatted(.number.precision(.fractionLength(0...2))))
+                                    .font(.system(.title2, design: .rounded).bold()).monospacedDigit()
+                                Text(labels[key] ?? key).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }.padding(16).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                    .padding(.horizontal).frame(maxWidth: 600)
+            }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .topLeading),
                                      count: typeSize.isAccessibilitySize ? 1 : 2), alignment: .leading, spacing: 12) {
                 if let position = player.position { field("位置", localization.position(position)) }
                 if let shirt = player.shirtNumber { field("球衣号码", String(shirt)) }
+                if let h = player.heightCM { field("身高", "\(h) cm") }
                 if let date = player.dateOfBirth { field("出生日期", date) }
                 if let age = player.age() { field("年龄", "\(age) 岁") }
                 if let nationality = player.nationality, !nationality.isEmpty { field("国籍", countryName(nationality)) }
@@ -62,7 +93,13 @@ private struct PlayerProfileView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("球员情报").navigationBarTitleDisplayMode(.inline)
         .task(id: selection.id) {
-            guard selection.player.id > 0, let provider else { return }
+            guard let match, match.status == .finished, selection.player.id < 0, !isDemo,
+                  let report = await MatchInsights.fetch(Performance.self, group: "performance", id: match.id),
+                  !Task.isCancelled, report.matchID == match.id, abs(report.kickoff - match.kickoff.timeIntervalSince1970) < 1 else { return }
+            stats = report.players[String(selection.player.id)] ?? [:]
+        }
+        .task(id: selection.id) {
+            guard let provider else { return }
             let result = await provider.playerProfile(selection.player, teamID: selection.team.id)
             if !Task.isCancelled { enriched = result }
         }
@@ -145,5 +182,20 @@ private struct CachedPlayerPhoto: View {
                   !Task.isCancelled, let photo = UIImage(data: data) else { return }
             image = photo
         }
+    }
+}
+
+enum MatchInsights {
+    static func fetch<T: Decodable & Sendable>(_ type: T.Type, group: String, id: Int) async -> T? {
+        guard id > 0, ["season", "performance"].contains(group) else { return nil }
+        let path = "wilkoli0509-spec/QuietFootball"
+        for origin in ["https://raw.githubusercontent.com/\(path)/qf-insights-v016", "https://cdn.jsdelivr.net/gh/\(path)@qf-insights-v016"] {
+            guard !Task.isCancelled, let url = URL(string: "\(origin)/\(group)/\(id).json") else { return nil }
+            guard let (bytes, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 6)),
+                  response.url == url, (response as? HTTPURLResponse)?.statusCode == 200, bytes.count < 300000,
+                  let payload = try? JSONDecoder().decode(T.self, from: bytes) else { continue }
+            return payload
+        }
+        return nil
     }
 }

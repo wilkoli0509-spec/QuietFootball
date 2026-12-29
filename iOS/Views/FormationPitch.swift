@@ -38,7 +38,14 @@ struct FormationPitch: View {
     let openPlayer: (Player, Team) -> Void
 
     var body: some View {
-        Color(red: 0.07, green: 0.34, blue: 0.23)
+        LinearGradient(colors: [Color(red: 0.03, green: 0.39, blue: 0.30), Color(red: 0.02, green: 0.24, blue: 0.19)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                VStack(spacing: 0) {
+                    ForEach(0..<12, id: \.self) { band in
+                        Rectangle().fill(.white.opacity(band.isMultiple(of: 2) ? 0.04 : 0))
+                    }
+                }
+            }
             .aspectRatio(PitchGeometry.aspect, contentMode: .fit)
             .overlay {
                 GeometryReader { proxy in
@@ -61,12 +68,13 @@ struct FormationPitch: View {
     }
 
     private func token(_ player: Player, slot: CGRect) -> some View {
-        let diameter = min(46, slot.width * 0.76, slot.height * 0.62)
+        let diameter = min(58, slot.width * 0.80, slot.height * 0.58)
         let name = localization.player(player)
         return Button { openPlayer(player, team) } label: {
             VStack(spacing: 3) {
                 PlayerAvatar(player: player, team: team, diameter: diameter)
-                Text(name).font(.caption.weight(.semibold))
+                    .shadow(color: .black.opacity(0.23), radius: 3, y: 2)
+                Text(name).font(.caption.weight(.bold))
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
             }

@@ -177,6 +177,22 @@ public struct FootballDataOrgProvider: FootballDataProvider {
 
     public func playerProfile(_ player: Player, teamID: Int) async -> Player {
         var result = player
+        if player.id < 0 {
+            guard teamID > 0, player.officialName.split(separator: " ").count >= 2,
+                  let club = try? await client.read(FootballDataV4.Club.self, path: "teams/\(teamID)", ttl: CachePolicy.profile),
+                  club.id == teamID else { return player }
+            let candidates = (club.squad ?? []).compactMap(\.player).filter {
+                $0.officialName.compare(player.officialName, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }
+            guard candidates.count == 1, let bio = candidates.first,
+                  bio.shirtNumber == nil || player.shirtNumber == nil || bio.shirtNumber == player.shirtNumber else { return player }
+            result = Player(id: player.id, officialName: player.officialName, zhHansName: player.zhHansName,
+                            nationality: bio.nationality, position: player.position ?? bio.position,
+                            photoURL: player.photoURL, shirtNumber: player.shirtNumber, dateOfBirth: bio.dateOfBirth,
+                            contractUntil: bio.contractUntil)
+            result.heightCM = bio.heightCM
+            return result
+        }
         if let person = try? await client.read(FootballDataV4.Person.self, path: "persons/\(player.id)", ttl: CachePolicy.profile),
            let bio = person.player {
             result = result.fillingMissing(from: bio, sameTeam: person.currentTeam?.id == teamID)

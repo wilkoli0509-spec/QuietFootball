@@ -8,7 +8,13 @@ struct StandingsView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var model = ResourceViewModel<[Standing]>()
-    @State private var full = true
+    @State private var full = false
+    @State private var discipline: CardBook?
+    private struct CardBook: Decodable {
+        struct Row: Decodable { let played, yellow, red: Int }
+        let league, season: Int
+        let rows: [String: Row]
+    }
 
     var leaguePicker: (() -> AnyView)? = nil
 
@@ -35,6 +41,10 @@ struct StandingsView: View {
                         modeBar
                         let showZones = hasPremierLeagueBaseline(rows)
                         table(rows, width: tableWidth, rowHeight: rowHeight, showZones: showZones)
+                        if full {
+                            Text("牌数按已核实场次统计，缺失显示 —。")
+                                .font(.caption2).foregroundStyle(.secondary).padding(10)
+                        }
                         tableFooter(count: rows.count, showZones: showZones)
                     } else if model.errorMessage == nil {
                         LoadingOrEmpty(loading: model.isLoading, title: "暂无积分榜", message: "稍后下拉刷新")
@@ -55,20 +65,18 @@ struct StandingsView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(leaguePicker == nil ? .automatic : .hidden, for: .navigationBar)
+        .task(id: "\(leagueID.rawValue)-\(full)") {
+            guard full, !dependencies.isDemo, !leagueID.isChinaCompetition else { return }
+            let id = leagueID.rawValue
+            if let book = await MatchInsights.fetch(CardBook.self, group: "season", id: id),
+               !Task.isCancelled, book.league == id { discipline = book }
+        }
         .task(id: leagueID) { await reload(clear: true) }
     }
 
     private var masthead: some View {
         let season = model.value?.first?.seasonLabel
         return VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 8) {
-                Label("积分榜", systemImage: "list.number")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.95))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                if let leaguePicker { leaguePicker() }
-            }
             HStack(spacing: 13) {
                 AsyncImage(url: model.value?.first?.competitionEmblem) { phase in
                     if let image = phase.image {
@@ -93,6 +101,7 @@ struct StandingsView: View {
                         .foregroundStyle(.white.opacity(0.85))
                 }
                 Spacer(minLength: 0)
+                if let leaguePicker { leaguePicker() }
             }
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 13)
@@ -120,9 +129,12 @@ struct StandingsView: View {
         .overlay(alignment: .bottom) { Divider() }
     }
 
-    private var modeHeading: some View {
+    @ViewBuilder private var modeHeading: some View {
         Text(dependencies.isDemo ? "总排名 · 示例节选" : "总排名")
             .font(.subheadline.weight(.semibold))
+        if full && !textSize.isAccessibilitySize {
+            Text("右滑看详情 →").font(.caption2).foregroundStyle(.secondary)
+        }
     }
 
     private var modePicker: some View {
@@ -154,57 +166,111 @@ struct StandingsView: View {
         #endif
     }
 
+    private func cards(_ row: Standing) -> CardBook.Row? {
+        guard let book = discipline, book.league == leagueID.rawValue,
+              let season = row.seasonLabel, season == "\(book.season)/\(String(book.season + 1).suffix(2))",
+              let c = book.rows[String(row.id)], (1...max(1,row.played)).contains(c.played),
+              c.played <= row.played, c.yellow >= 0, c.red >= 0 else { return nil }
+        return c
+    }
+
+    private func moreRecord(_ row: Standing) -> String {
+        guard full else { return "" }
+        guard let c = cards(row) else { return "，暂无牌数" }
+        return "，已统计\(c.played)场，黄牌\(c.yellow)，红牌\(c.red)"
+    }
+
+    @ViewBuilder
     private func table(_ rows: [Standing], width: CGFloat, rowHeight: CGFloat, showZones: Bool) -> some View {
-        let large = textSize.isAccessibilitySize
-        let scale = min(1.6, max(0.92, width / 375))
-        return VStack(spacing: 0) {
-            if !large {
-                HStack(spacing: 0) {
-                    Color.clear.frame(width: 7)
-                    Text("#").lineLimit(1).minimumScaleFactor(0.8).frame(width: 28 * scale)
-                    Text("球队").frame(maxWidth: .infinity, alignment: .leading)
-                    statistics(nil, scale: scale)
-                }
-                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                .background(Color(uiColor: .systemGroupedBackground))
+        let scale = min(1.6, max(0.8, width / 375))
+        let digits = 186 * scale
+        let height = rowHeight + 1
+        if textSize.isAccessibilitySize {
+            ForEach(rows) { row in
+                VStack(alignment: .leading) {
+                    Text("\(row.rank)  " + dependencies.localization.team(row.team.name)).bold()
+                    Text(record(row) + moreRecord(row)).font(.callout)
+                }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 Divider()
             }
-            ForEach(rows) { row in
-                let zone = showZones ? RankZone.at(row.rank) : nil
-                VStack(alignment: .leading, spacing: 4) {
+        } else {
+            HStack(alignment: .top, spacing: 0) {
+                VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        Capsule()
-                            .fill(zone?.color ?? .clear)
-                            .frame(width: 3, height: rowHeight * 0.56)
-                            .frame(width: 7)
-                            .accessibilityHidden(true)
-                        Text("\(row.rank)")
-                            .fontWeight(row.rank == 1 ? .bold : .regular)
-                            .foregroundStyle(row.rank == 1 ? leagueColor : .secondary)
-                            .frame(width: 28 * scale)
-                        standingsCrest(row.team)
-                        Text(dependencies.localization.team(row.team.name))
-                            .padding(.leading, 4)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if !large { statistics(row, scale: scale) }
+                        Text("#").frame(width: 28 * scale)
+                        Text("球队")
+                        Spacer(minLength: 0)
+                    }.padding(.leading, 12).font(.caption).foregroundStyle(.secondary)
+                        .frame(height: 30).background(Color(uiColor: .systemGroupedBackground))
+                    ForEach(rows) { row in
+                        let zone = showZones ? RankZone.at(row.rank) : nil
+                        HStack(spacing: 0) {
+                            Capsule().fill(zone?.color ?? .clear).frame(width: 3, height: height * 0.56).frame(width: 7)
+                            Text("\(row.rank)").fontWeight(row.rank == 1 ? .bold : .regular)
+                                .foregroundStyle(row.rank == 1 ? leagueColor : .secondary).frame(width: 28 * scale)
+                            standingsCrest(row.team)
+                            Text(dependencies.localization.team(row.team.name))
+                                .padding(.leading, 4).lineLimit(1).minimumScaleFactor(0.68)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }.font(.subheadline).padding(.horizontal, 5).frame(height: height)
+                        .overlay(alignment: .bottom) { Divider() }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("第\(row.rank)名，\(dependencies.localization.team(row.team.name))")
+                        .accessibilityValue(record(row) + moreRecord(row) + (zone.map { "，\($0.title)区" } ?? ""))
+                        .accessibilityIdentifier("standings-team-\(row.id)")
                     }
-                    if large {
-                        Text(record(row)).font(.callout).foregroundStyle(.secondary)
+                }.frame(width: max(0, width - digits))
+                if full {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 0) {
+                            numericPage(rows, scale: scale, height: height, extra: true)
+                            numericPage(rows, scale: scale, height: height, extra: false)
+                        }
                     }
+                    .scrollTargetBehavior(.paging).defaultScrollAnchor(.trailing)
+                    .scrollIndicators(.hidden)
+                    .frame(width: digits, height: 30 + height * CGFloat(rows.count))
+                    .overlay(alignment: .leading) { Divider() }
+                    .accessibilityIdentifier("standings-details")
+                    .id(leagueID)
+                } else {
+                    numericPage(rows, scale: scale, height: height, extra: false)
                 }
-                .font(.subheadline).monospacedDigit()
-                .padding(.horizontal, 8).padding(.vertical, large ? 8 : 3)
-                .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("第\(row.rank)名，\(dependencies.localization.team(row.team.name))")
-                .accessibilityValue(record(row) + (zone.map { "，\($0.title)区" } ?? ""))
-                .accessibilityIdentifier("standings-team-\(row.id)")
-                Divider().padding(.leading, 8)
-            }
+            }.monospacedDigit()
         }
-        .frame(maxWidth: .infinity)
-        .background(Color(uiColor: .systemBackground))
+    }
+
+    private func numericPage(_ rows: [Standing], scale: CGFloat, height: CGFloat, extra: Bool) -> some View {
+        VStack(spacing: 0) {
+            numbers(nil, scale: scale, extra: extra)
+                .font(.caption).foregroundStyle(.secondary).frame(height: 30)
+                .background(Color(uiColor: .systemGroupedBackground))
+            ForEach(rows) { row in
+                numbers(row, scale: scale, extra: extra)
+                    .font(.subheadline).frame(height: height)
+                    .overlay(alignment: .bottom) { Divider() }
+                    .accessibilityHidden(true)
+            }
+        }.frame(width: 186 * scale)
+    }
+
+    private func numbers(_ row: Standing?, scale: CGFloat, extra: Bool) -> some View {
+        let c = row.flatMap(cards)
+        return HStack(spacing: 0) {
+            if extra {
+                cell("进球", row.map { $0.goalsFor.map(String.init) ?? "—" }, width: 30 * scale)
+                cell("失球", row.map { $0.goalsAgainst.map(String.init) ?? "—" }, width: 30 * scale)
+                cell("场均进球", row.map { r in
+                    guard let goals = r.goalsFor, r.played > 0 else { return "—" }
+                    return String(format: "%.2f", Double(goals) / Double(r.played))
+                }, width: 48 * scale)
+                cell("黄牌", row.map { _ in c.map { String($0.yellow) } ?? "—" }, width: 25 * scale)
+                cell("红牌", row.map { _ in c.map { String($0.red) } ?? "—" }, width: 25 * scale)
+                cell("统计场", row.map { _ in c.map { String($0.played) } ?? "—" }, width: 28 * scale)
+            } else {
+                statistics(row, scale: scale)
+            }
+        }.frame(width: 186 * scale)
     }
 
     private enum RankZone: String, CaseIterable {
@@ -286,7 +352,7 @@ struct StandingsView: View {
     @ViewBuilder
     private func statistics(_ row: Standing?, scale: CGFloat) -> some View {
         cell("场", row.map { String($0.played) }, width: 20 * scale)
-        if full {
+        Group {
             cell("胜", row.map { String($0.won) }, width: 20 * scale)
             cell("平", row.map { String($0.drawn) }, width: 20 * scale)
             cell("负", row.map { String($0.lost) }, width: 20 * scale)
@@ -298,7 +364,7 @@ struct StandingsView: View {
     }
 
     private func cell(_ heading: String, _ value: String?, width: CGFloat) -> some View {
-        Text(value ?? heading).lineLimit(1).minimumScaleFactor(0.75)
+        Text(value ?? heading).lineLimit(1).minimumScaleFactor(0.62)
             .monospacedDigit().frame(width: width)
     }
     private func standingsCrest(_ team: Team) -> some View {
@@ -325,7 +391,7 @@ struct StandingsView: View {
 
     private func record(_ row: Standing) -> String {
         var parts = ["\(row.played)场"]
-        if full {
+        do {
             parts += ["\(row.won)胜", "\(row.drawn)平", "\(row.lost)负"]
             if let scored = row.goalsFor, let conceded = row.goalsAgainst {
                 parts += ["进\(scored)球", "失\(conceded)球"]

@@ -28,11 +28,12 @@ enum FootballDataV4 {
         struct CurrentTeam: Decodable { let id: Int?; let contract: Contract? }
         let name, position, dateOfBirth, nationality: String?
         let shirtNumber: Int?
+        let height: Int?
         let contract: Contract?
         let currentTeam: CurrentTeam?
 
         // A folded or malformed optional profile field must not discard a match's other players.
-        private enum CodingKeys: String, CodingKey { case id, name, position, dateOfBirth, nationality, shirtNumber, contract, currentTeam }
+        private enum CodingKeys: String, CodingKey { case id, name, position, dateOfBirth, nationality, shirtNumber, contract, currentTeam, height }
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             id = try? values.decode(Int.self, forKey: .id)
@@ -42,6 +43,7 @@ enum FootballDataV4 {
             nationality = try? values.decode(String.self, forKey: .nationality)
             shirtNumber = (try? values.decode(Int.self, forKey: .shirtNumber))
                 ?? (try? values.decode(String.self, forKey: .shirtNumber)).flatMap { Int($0) }
+            height = try? values.decode(Int.self, forKey: .height)
             contract = try? values.decode(Contract.self, forKey: .contract)
             currentTeam = try? values.decode(CurrentTeam.self, forKey: .currentTeam)
         }
@@ -56,8 +58,10 @@ enum FootballDataV4 {
             case let p? where p.contains("forward") || p.contains("winger") || p == "offence" || p == "attack" || p == "striker": role = .forward
             default: role = nil
             }
-            return Player(id: id, officialName: name, zhHansName: nil, nationality: nationality, position: role,
+            var result = Player(id: id, officialName: name, zhHansName: nil, nationality: nationality, position: role,
                           shirtNumber: shirtNumber, dateOfBirth: dateOfBirth, contractUntil: contract?.until ?? currentTeam?.contract?.until)
+            if let height, (130...225).contains(height) { result.heightCM = height }
+            return result
         }
     }
 

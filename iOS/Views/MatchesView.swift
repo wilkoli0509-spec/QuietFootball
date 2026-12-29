@@ -19,6 +19,8 @@ struct MatchesView: View {
     }
     @StateObject private var model = ResourceViewModel<[FootballMatch]>()
     @State private var selectedOffset = 0
+    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.18))) private var dragX: CGFloat = 0
+    @State private var forward = true
     @State private var datePage = 0
     @State private var dayAnchor = Date()
     @State private var showCalendar = false
@@ -56,7 +58,14 @@ struct MatchesView: View {
                         ContentUnavailableView("数据源未接入", systemImage: "antenna.radiowaves.left.and.right.slash",
                                                description: Text("中超和中国足协杯需要配置独立的数据源。"))
                     } else {
-                        fixtureCards.id(visibleScope)
+                        ZStack(alignment: .top) {
+                            fixtureCards.id(visibleScope)
+                                .transition(reduceMotion ? .identity : .asymmetric(
+                                    insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                                    removal: .opacity))
+                        }
+                        .offset(x: reduceMotion ? 0 : dragX)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.27), value: selectedOffset)
                     }
                 }.frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 14)
                     .frame(minHeight: viewport.size.height, alignment: .top)
@@ -66,7 +75,17 @@ struct MatchesView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .refreshable { await reload() }
         }
-        .navigationTitle("比分")
+        .navigationTitle("")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 8) {
+                    Image(systemName: "soccerball").font(.title3.bold()).foregroundStyle(.teal)
+                    Text("静球").font(.system(size: 22, weight: .black)).tracking(2)
+                    Text("QuietFootball").font(.system(size: 17, weight: .bold, design: .rounded)).italic()
+                        .foregroundStyle(.secondary)
+                }.lineLimit(1).minimumScaleFactor(0.75).accessibilityElement(children: .combine)
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showCalendar) { matchCalendar }
         .onAppear { isVisible = true }
@@ -99,11 +118,18 @@ struct MatchesView: View {
     }
 
     private var dateSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 25).onEnded { drag in
+        DragGesture(minimumDistance: 25)
+            .updating($dragX) { drag, delta, _ in
+                let x = drag.translation.width
+                guard abs(x) > abs(drag.translation.height) * 1.65,
+                      FootballCalendar.matchDayOffsets.contains(selectedOffset + (x < 0 ? 1 : -1)) else { return }
+                delta = min(88, max(-88, x * 0.45))
+            }.onEnded { drag in
                 let movement = drag.translation
                 guard abs(movement.width) >= 55, abs(movement.width) > abs(movement.height) * 1.65 else { return }
                 let next = selectedOffset + (movement.width < 0 ? 1 : -1)
                 guard FootballCalendar.matchDayOffsets.contains(next) else { return }
+                forward = next > selectedOffset
                 selectedOffset = next
                 datePage = Int((Double(next + 1) / 3).rounded(.down))
                 select?(nil)
@@ -267,6 +293,7 @@ struct MatchesView: View {
         let now = Date()
         let offset = FootballCalendar.matchDayOffset(from: now, to: day)
         dayAnchor = now
+        forward = offset > selectedOffset
         selectedOffset = offset
         datePage = Int((Double(offset + 1) / 3).rounded(.down))
         showCalendar = false
@@ -289,7 +316,7 @@ struct MatchesView: View {
                     .scrollIndicators(.hidden)
                     .onAppear { proxy.scrollTo(selectedOffset, anchor: .center) }
                     .onChange(of: selectedOffset) {
-                        withAnimation { proxy.scrollTo(selectedOffset, anchor: .center) }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.27)) { proxy.scrollTo(selectedOffset, anchor: .center) }
                         select?(nil)
                     }
                     .onChange(of: geometry.size.width) { proxy.scrollTo(selectedOffset, anchor: .center) }
@@ -329,7 +356,7 @@ struct MatchesView: View {
         let title = FootballCalendar.matchDayTitle(offset: offset, date: day)
         let date = FootballTime.day(day)
         let selected = offset == selectedOffset
-        return Button { selectedOffset = offset } label: {
+        return Button { forward = offset > selectedOffset; selectedOffset = offset } label: {
             VStack(spacing: 3) {
                 Text(title).font(.headline.weight(selected ? .bold : .regular))
                 Text(date).font(.caption).monospacedDigit()

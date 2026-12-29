@@ -115,8 +115,8 @@ struct MatchDetailSections: View {
             openPlayer(member.map { player.fillingMissing(from: $0) } ?? player, team)
         } label: {
             HStack(spacing: 6) {
-                if player.photoURL != nil { PlayerAvatar(player: player, team: team, diameter: 26) }
-                Text(prefix + localization.player(player) + suffix)
+                if player.photoURL != nil { PlayerAvatar(player: player, team: team, diameter: 32) }
+                Text(prefix + localization.player(player) + suffix).foregroundStyle(prefix.hasPrefix("助攻") || prefix.hasPrefix("换上") ? Color.secondary : Color.primary)
             }
         }.buttonStyle(.borderless)
         .accessibilityIdentifier("event-player-\(player.id)")
@@ -134,7 +134,7 @@ private struct StatisticRow: View {
             HStack {
                 Text("\(stat.home)" + (percent ? "%" : "")).fontWeight(.semibold)
                 Spacer()
-                Text(title)
+                Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
                 Text("\(stat.away)" + (percent ? "%" : "")).fontWeight(.semibold)
             }.font(.subheadline).monospacedDigit()
@@ -142,17 +142,17 @@ private struct StatisticRow: View {
                 bar(value: stat.home, scale: scale, home: true)
                 bar(value: stat.away, scale: scale, home: false)
             }.accessibilityHidden(true)
-        }.padding(.vertical, 3).accessibilityElement(children: .combine)
+        }.padding(.vertical, 6).accessibilityElement(children: .combine)
     }
 
     private func bar(value: Int, scale: Int, home: Bool) -> some View {
         GeometryReader { geometry in
             ZStack(alignment: home ? .trailing : .leading) {
                 Capsule().fill(Color(uiColor: .tertiarySystemFill))
-                Capsule().fill(home ? Color.blue : .orange)
+                Capsule().fill(home ? Color.indigo : .orange)
                     .frame(width: geometry.size.width * CGFloat(min(max(0, value), scale)) / CGFloat(scale))
             }
-        }.frame(height: 5)
+        }.frame(height: 7)
     }
 }
 

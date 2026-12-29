@@ -38,7 +38,7 @@ public struct FootballEntityLocalization: Sendable {
 
     public func player(_ player: Player) -> String {
         nonempty(playerChineseNames[player.id]) ?? nonempty(player.zhHansName) ??
-            Self.playerNames[Self.key(player.officialName)] ?? player.officialName
+            Self.pitchNames[player.id] ?? Self.playerNames[Self.key(player.officialName)] ?? player.officialName
     }
 
     public func venue(_ providerName: String?) -> String? {
@@ -129,7 +129,54 @@ public struct FootballEntityLocalization: Sendable {
     ]
 
     // Full-name or unambiguous intended spelling only, no guesses from a surname or initials.
+    private static let pitchNames: [Int: String] = [
+        -56970268989: "贝恩德·莱诺",
+        -59777418283: "肯尼·泰特",
+        -59197490737: "阿芬格鲁伯",
+        -57254594562: "卡尔文·巴锡",
+        -59369656827: "卡斯塔涅",
+        -59042811743: "桑德·贝格",
+        -56865716241: "哈里森·里德",
+        -57685615576: "泽帕",
+        -57024696273: "曼努埃尔·安赫尔",
+        -60450742517: "伊沃比",
+        -59533172508: "穆尼斯",
+        -59376119145: "凯尔尼",
+        -60245932962: "帕拉西奥斯",
+        -57088957495: "贡萨洛·加西亚",
+        -60468672438: "雨果·拉松",
+        -57414031261: "迪诺·凯泽",
+        -58678801048: "约阿希姆·安德森",
+        -58156517200: "豪尔赫·昆卡",
+        -58406842898: "史密斯·罗",
+        -59907552091: "凯文",
+        -59462016564: "维尔布鲁根",
+        -60229699851: "卡迪奥卢",
+        -58314142500: "武什科维奇",
+        -61032091317: "斯特鲁伊克",
+        -61029987669: "博斯卡利",
+        -58087368830: "切马·安德烈斯",
+        -59403948805: "格罗斯",
+        -56909777452: "迭戈·戈麦斯",
+        -60520210788: "欣谢尔伍德",
+        -57655280380: "德屈佩",
+        -60361277121: "科斯图拉斯",
+        -57075489129: "哈贾姆",
+        -59396720443: "科斯蒂尼亚",
+        -60105993748: "阿亚里",
+        -59246275683: "魏费尔",
+        -57381002651: "明特",
+        -58302363943: "斯蒂尔",
+        -58702623537: "斯沃博达",
+        -60257068851: "吕特",
+        -60137869796: "易卜拉欣·奥斯曼"
+    ]
     private static let playerNames = lookup([
+        ("布卡约·萨卡", ["Bukayo Saka"]), ("科尔·帕尔默", ["Cole Palmer"]), ("赖斯", ["Declan Rice"]),
+        ("布鲁诺·费尔南德斯", ["Bruno Fernandes"]), ("范戴克", ["Virgil van Dijk"]), ("福登", ["Phil Foden"]),
+        ("奥德高", ["Martin Ødegaard"]), ("萨利巴", ["William Saliba"]), ("罗德里", ["Rodrigo Hernández"]),
+        ("登贝莱", ["Ousmane Dembélé"]), ("穆西亚拉", ["Jamal Musiala"]), ("维尔茨", ["Florian Wirtz"]),
+        ("莱万多夫斯基", ["Robert Lewandowski"]), ("库尔图瓦", ["Thibaut Courtois"]), ("多纳鲁马", ["Gianluigi Donnarumma"]),
         ("基利安·姆巴佩", ["Kylian Mbappé", "Kylian Mbappé Lottin"]),
         ("裘德·贝林厄姆", ["Jude Bellingham", "Jude Victor William Bellingham"]),
         ("维尼修斯", ["Vinícius Júnior", "Vinícius José Paixão de Oliveira Júnior"]),

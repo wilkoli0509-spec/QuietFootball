@@ -30,7 +30,7 @@ struct MoreView: View {
             } else if !dependencies.isDemo {
                 Text("比分时效取决于数据源").font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle("更多").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("").navigationBarTitleDisplayMode(.inline)
     }
 }
 @MainActor

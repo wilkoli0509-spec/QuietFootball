@@ -22,7 +22,7 @@ struct MatchDetailView: View {
         let pitchTaskKey = pitchMatch.map { "\($0.id)-\($0.status)-\($0.score?.home ?? -1)-\($0.score?.away ?? -1)-\(isActive)-\(retry)" }
         let waiting = detail == nil && model.errorMessage == nil && (model.isLoading || model.value == nil)
         PlayerProfileHost(localization: dependencies.localization, provider: dependencies.isDemo ? nil : dependencies.provider,
-                          isDemo: dependencies.isDemo) { openPlayer in
+                          isDemo: dependencies.isDemo, match: pitchMatch) { openPlayer in
             List {
                 if dependencies.isDemo { MockNotice().listRowInsets(EdgeInsets()) }
                 if let match = displayedMatch {
@@ -271,6 +271,12 @@ private struct PitchShotGraphic: View {
                 let field = CGRect(origin: .zero, size: size).insetBy(dx: 8, dy: 8)
                 let chalk = Color(uiColor: .secondaryLabel)
                 context.stroke(Path(field), with: .color(chalk), lineWidth: 1)
+                for edge in [field.minX, field.maxX - field.width * 0.157] {
+                    let area = CGRect(x: edge, y: field.minY + field.height * 0.2, width: field.width * 0.157, height: field.height * 0.6)
+                    context.fill(Path(area), with: .color(chalk.opacity(0.07)))
+                }
+                let r = field.width * 9.15 / 105
+                context.stroke(Path(ellipseIn: CGRect(x: field.midX-r, y: field.midY-r,width: 2*r,height: 2*r)), with: .color(chalk.opacity(0.6)))
                 var center = Path()
                 center.move(to: CGPoint(x: field.midX, y: field.minY))
                 center.addLine(to: CGPoint(x: field.midX, y: field.maxY))
@@ -281,8 +287,8 @@ private struct PitchShotGraphic: View {
                     context.stroke(Path(box), with: .color(chalk), lineWidth: 0.75)
                 }
                 for shot in summary.shots where !shot.ownGoal {
-                    let x = field.minX + CGFloat(shot.x) / 105 * field.width
-                    let y = field.minY + CGFloat(shot.y) / 68 * field.height
+                    let x = field.minX + CGFloat(shot.side == .home ? shot.x : 105 - shot.x) / 105 * field.width
+                    let y = field.minY + CGFloat(shot.side == .home ? shot.y : 68 - shot.y) / 68 * field.height
                     let radius = 3 + CGFloat(shot.xg) * 5
                     let bounds = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
                     let color = shot.side == .home ? home : away
@@ -292,8 +298,9 @@ private struct PitchShotGraphic: View {
                 }
             }
             .aspectRatio(105.0 / 68, contentMode: .fit)
+            .background(Color.teal.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
             .accessibilityHidden(true)
-            Text("圆点主队 · 方点客队 · 实心为进球｜两队同向进攻")
+            Text("● 主队向右攻　■ 客队向左攻　实心为进球")
                 .font(.caption)
             Text("xG 为射门机会质量；不含乌龙球。来源：PitchAPI。")
                 .font(.caption2).foregroundStyle(.secondary)

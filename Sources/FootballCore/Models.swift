@@ -45,6 +45,7 @@ public struct Player: Identifiable, Codable, Hashable, Sendable {
     public let photoURL: URL?
     public let dateOfBirth: String?
     public let contractUntil: String?
+    public var heightCM: Int? = nil
     public init(id: Int, officialName: String, zhHansName: String?, nationality: String?,
                 position: Position?, photoURL: URL? = nil, shirtNumber: Int? = nil,
                 dateOfBirth: String? = nil, contractUntil: String? = nil) {

@@ -297,9 +297,17 @@ final class NativeAcceptanceTests: XCTestCase {
         arsenal.tap()
         XCTAssertTrue(arsenal.isHittable)
         app.segmentedControls.buttons["精简"].tap()
-        XCTAssertFalse(scroll.staticTexts["进失"].exists)
+        XCTAssertTrue(scroll.staticTexts["进失"].exists)
         app.segmentedControls.buttons["完整"].tap()
         XCTAssertTrue(scroll.staticTexts["进失"].exists)
+        let digits = app.scrollViews["standings-details"]
+        XCTAssertTrue(digits.waitForExistence(timeout: 5))
+        digits.swipeRight()
+        XCTAssertTrue(scroll.staticTexts["黄牌"].firstMatch.isHittable)
+        XCTAssertTrue(scroll.staticTexts["红牌"].firstMatch.isHittable)
+        XCTAssertEqual(arsenal.frame.minX, initial.minX, accuracy: 1)
+        digits.swipeLeft()
+        XCTAssertTrue(scroll.staticTexts["进失"].firstMatch.isHittable)
     }
 
     // Render small original shield marks in memory so AsyncImage can be exercised offline.
@@ -436,7 +444,7 @@ final class NativeAcceptanceTests: XCTestCase {
         XCTAssertEqual(first.value as? String, "20场，15胜，4平，1负，进49球，失19球，净胜+30，49分")
         capture("standings-redesign-laliga-full")
         app.segmentedControls.buttons["精简"].tap()
-        XCTAssertEqual(first.value as? String, "20场，净胜+30，49分")
+        XCTAssertEqual(first.value as? String, "20场，15胜，4平，1负，进49球，失19球，净胜+30，49分")
         XCTAssertTrue(ninth.isHittable)
         capture("standings-redesign-laliga-compact")
         XCTAssertFalse((first.value as? String)?.contains("欧洲冠军联赛区") == true)

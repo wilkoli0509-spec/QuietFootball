@@ -30,10 +30,12 @@ public extension Player {
 
     func fillingMissing(from other: Player, sameTeam: Bool = true) -> Player {
         guard id == other.id else { return self }
-        return Player(id: id, officialName: officialName, zhHansName: zhHansName ?? other.zhHansName,
+        var result = Player(id: id, officialName: officialName, zhHansName: zhHansName ?? other.zhHansName,
                       nationality: nationality ?? other.nationality, position: position ?? other.position,
                       photoURL: photoURL ?? other.photoURL, shirtNumber: shirtNumber ?? (sameTeam ? other.shirtNumber : nil),
                       dateOfBirth: dateOfBirth ?? other.dateOfBirth, contractUntil: contractUntil ?? (sameTeam ? other.contractUntil : nil))
+        result.heightCM = heightCM ?? other.heightCM
+        return result
     }
 }
 
