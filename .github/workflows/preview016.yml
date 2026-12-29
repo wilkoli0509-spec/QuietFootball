@@ -1,0 +1,175 @@
+name: 0.1.6 simulator captures
+on:
+  push:
+    branches: [feat/quietfootball-016]
+    paths: [.github/workflows/preview016.yml]
+permissions: {contents: read}
+jobs:
+  photos:
+    runs-on: macos-26-intel
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c5c96ebb579584c3f677fa61e6a78f14dbec2cb8
+          path: pitch-cache
+          persist-credentials: false
+      - name: Read public table and squad sample
+        env:
+          FD: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          async function get(path) {
+            const response=await fetch('https://api.football-data.org/v4/'+path,{headers:{'X-Auth-Token':process.env.FD.trim()},redirect:'error'})
+            if(!response.ok)throw Error(String(response.status))
+            return response.json()
+          }
+          const table=await get('competitions/PL/standings')
+          const rows=table.standings.find(x=>x.type==='TOTAL').table.map(r=>({
+            rank:r.position,team:{id:r.team.id,leagueID:1,name:{id:r.team.id,officialName:r.team.name,shortName:r.team.shortName},crestURL:r.team.crest},played:r.playedGames,won:r.won,lost:r.lost,drawn:r.draw,goalDifference:r.goalDifference,points:r.points,goalsFor:r.goalsFor,goalsAgainst:r.goalsAgainst,seasonLabel:table.season.startDate.slice(0,4)+'/'+table.season.endDate.slice(2,4),competitionEmblem:table.competition.emblem}))
+          const leno=(await get('teams/63')).squad.find(x=>x.name==='Bernd Leno')
+          const dir='iOS/Assets.xcassets/PreviewTable.dataset'
+          fs.mkdirSync(dir,{recursive:true})
+          fs.writeFileSync(dir+'/value',JSON.stringify(rows))
+          fs.writeFileSync(dir+'/Contents.json',JSON.stringify({info:{version:1,author:'xcode'},data:[{idiom:'universal',filename:'value'}]}))
+          if(leno) fs.writeFileSync('sample-bio.json',JSON.stringify({nationality:leno.nationality,dateOfBirth:leno.dateOfBirth}))
+          JS
+      - name: Set up isolated navigation and match source
+        run: |
+          python3 Scripts/bundle_pitch.py pitch-cache/v1
+          cat >iOS/App/QuietFootballApp.swift <<'SWIFT'
+          import SwiftUI
+          import FootballCore
+          
+          struct Sample: FootballDataProvider {
+              let detail: MatchDetail
+              init() {
+                  let json = """
+                  {"match":{"id":560708,"leagueID":1,"status":"finished","score":{"home":0,"away":4},
+                  "kickoff":1798297200,"updatedAt":1798305000,
+                  "home":{"id":63,"leagueID":1,"name":{"id":63,"officialName":"Fulham FC","zhHansName":"富勒姆"}},
+                  "away":{"id":397,"leagueID":1,"name":{"id":397,"officialName":"Brighton & Hove Albion FC","zhHansName":"布莱顿"}}},
+                  "events":[],"statistics":[],"lineups":[]}
+                  """
+                  let decoder = JSONDecoder()
+                  decoder.dateDecodingStrategy = .secondsSince1970
+                  detail = try! decoder.decode(MatchDetail.self, from: Data(json.utf8))
+              }
+              func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] { [detail.match] }
+              func matchDetail(id: Int) async throws -> MatchDetail { detail }
+              func standings(for leagueID: LeagueID) async throws -> [Standing] {
+                  let data = await MainActor.run { NSDataAsset(name: "PreviewTable")!.data }
+                  return try JSONDecoder().decode([Standing].self, from: data)
+              }
+              func playerProfile(_ p: Player, teamID: Int) async -> Player {
+                  guard teamID == 63, p.officialName == "Bernd Leno" else { return p }
+                  return Player(id: p.id, officialName: p.officialName, zhHansName: nil, nationality: BIO_COUNTRY, position: p.position, photoURL: p.photoURL, shirtNumber: p.shirtNumber, dateOfBirth: BIO_DATE)
+              }
+              func teams() async throws -> [Team] { [detail.match.home,detail.match.away] }
+          }
+          @main
+          @MainActor
+          struct QuietFootballApp: App {
+              @StateObject private var dependencies = AppDependencies(provider: Sample())
+              var body: some Scene {
+                  WindowGroup {
+                      NavigationStack {
+                          switch ProcessInfo.processInfo.environment["PANEL"] {
+                          case "table", "cards":
+                              StandingsView(leagueID: .premierLeague, dependencies: dependencies)
+                          case "scores":
+                              MatchesView(dependencies: dependencies)
+                          default:
+                              MatchDetailView(id: 560708, dependencies: dependencies, summary: Sample().detail.match)
+                          }
+                      }
+                      .environment(\.locale, Locale(identifier: "zh_Hans_CN"))
+                      .task {
+                          try? await Task.sleep(for: .seconds(3))
+                          if ProcessInfo.processInfo.environment["PANEL"] == "cards" {
+                              func slide(_ view: UIView) {
+                                  if let list = view as? UIScrollView, list.contentSize.width > list.bounds.width + 100 {
+                                      list.setContentOffset(.zero, animated: false)
+                                  }
+                                  view.subviews.forEach { slide($0) }
+                              }
+                              if let w = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first(where: { $0.isKeyWindow }) { slide(w) }
+                          }
+                          func find(_ view: UIView) -> UIScrollView? {
+                              if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height + 32 { return scroll }
+                              for child in view.subviews { if let s = find(child) { return s } }
+                              return nil
+                          }
+                          if let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first(where: { $0.isKeyWindow }),
+                             let list = find(window), let delta = Double(ProcessInfo.processInfo.environment["SHIFT"] ?? ""), delta > 0 {
+                              list.setContentOffset(CGPoint(x:0,y:min(list.contentSize.height-list.bounds.height+list.adjustedContentInset.bottom, CGFloat(delta)-list.adjustedContentInset.top)), animated:false)
+                          }
+                      }
+                  }
+              }
+          }
+          SWIFT
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          bio=json.loads(Path('sample-bio.json').read_text()) if Path('sample-bio.json').exists() else {}
+          p=Path('iOS/App/QuietFootballApp.swift')
+          p.write_text(p.read_text().replace('BIO_COUNTRY',json.dumps(bio.get('nationality',''))).replace('BIO_DATE',json.dumps(bio.get('dateOfBirth',''))))
+          p=Path('iOS/Views/StandingsView.swift')
+          p.write_text(p.read_text().replace('var full = false','var full = ProcessInfo.processInfo.environment["PANEL"] == "cards"'))
+          p=Path('iOS/Views/MatchesView.swift')
+          p.write_text(p.read_text().replace('var selectedOffset = 0','var selectedOffset = FootballCalendar.matchDayOffset(from: Date(), to: Date(timeIntervalSince1970: 1798297200))'))
+          p=Path('iOS/Views/MatchDetailView.swift')
+          s=p.read_text().replace('selectedPanel: DetailPanel = .events','selectedPanel: DetailPanel = ProcessInfo.processInfo.environment["PANEL"] == "stats" ? .statistics : (ProcessInfo.processInfo.environment["PANEL"] == "squad" ? .lineups : .events)')
+          s=s.replace('supplement = local','''supplement = local
+                          if ProcessInfo.processInfo.environment["PANEL"] == "profile",
+                             let member = local.applying(to: primary!).lineups.first?.starters.first {
+                              NotificationCenter.default.post(name: Notification.Name("preview"), object: PlayerSelection(player: member, team: pitchMatch.home))
+                          }''')
+          p.write_text(s)
+          p=Path('iOS/Views/PlayerProfileView.swift')
+          p.write_text(p.read_text().replace('.sheet(item: $selection)', '.onReceive(NotificationCenter.default.publisher(for: Notification.Name("preview"))) { selection = $0.object as? PlayerSelection }\n            .sheet(item: $selection)'))
+          PY
+      - name: Boot iPhone and build unsigned simulator app
+        run: |
+          set -eo pipefail
+          xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball -showdestinations > dest
+          id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=open("dest").read(); print(max((x["name"]=="iPhone 17 Pro Max","Pro Max" in x["name"],x["name"],x["udid"]) for r,v in json.load(sys.stdin)["devices"].items() if "iOS-" in r for x in v if x["name"].startswith("iPhone") and x["udid"] in d and "Duo" not in x["name"])[-1])')
+          echo "ID=$id" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$id"
+          xcrun simctl boot "$id" || true
+          xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball -destination "platform=iOS Simulator,id=$id" -configuration Debug -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build -quiet
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" DerivedData/Build/Products/Debug-iphonesimulator/QuietFootball.app
+      - name: Capture native views
+        run: |
+          mkdir images
+          xcrun simctl ui "$ID" appearance light
+          xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          snap() {
+            SIMCTL_CHILD_PANEL="$1" SIMCTL_CHILD_SHIFT="$2" xcrun simctl launch --terminate-running-process "$ID" com.example.quietfootball -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+            sleep "$3"
+            xcrun simctl io "$ID" screenshot "images/$1-$2.png"
+          }
+          snap scores 0 30
+          snap table 0 14
+          snap cards 0 20
+          snap events 0 14
+          snap squad 0 16
+          snap squad 230 14
+          snap stats 0 10
+          snap stats 350 10
+          snap squad 960 14
+          snap profile 0 12
+          snap events 300 12
+          snap squad 300 12
+          shasum images/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v016-screens
+          path: images/
+          retention-days: 2
