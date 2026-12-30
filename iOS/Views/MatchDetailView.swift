@@ -457,14 +457,15 @@ private struct PreMatchPreview: View {
                 ranks = ordered(table)
             }
         }
-        async let standings: Void = loadTable()
         if let source = dependencies.provider as? any MatchHistorySource {
             async let first: Void = loadForm(source, team: match.home.id)
             async let second: Void = loadForm(source, team: match.away.id)
             _ = await (first, second)
         }
-        if !Task.isCancelled { loading = false }
-        await standings
+        guard !Task.isCancelled else { return }
+        loading = false
+        // Ranks already have a local snapshot. Reserve the first network slots for form.
+        await loadTable()
     }
 
     private func loadForm(_ source: any MatchHistorySource, team: Int) async {

@@ -63,5 +63,14 @@ final class Quiet017Tests: XCTestCase {
         XCTAssertEqual(second, first)
         XCTAssertEqual(third, first)
         XCTAssertEqual(count, 1)
+        let tomorrow = FootballDataOrgProvider(client: client, clock: { Date().addingTimeInterval(86401) })
+        let expired = await tomorrow.cachedForm(before: fixture, teamID: 1)
+        XCTAssertNil(expired)
+        do {
+            _ = try await tomorrow.history(before: fixture, teamID: 1)
+            XCTFail("An expired result must not be displayed")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .resourceUnavailable)
+        }
     }
 }

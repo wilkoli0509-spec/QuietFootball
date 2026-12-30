@@ -152,7 +152,10 @@ struct AppShell: View {
                     do { try await Task.sleep(for: .seconds(12)) } catch { return }
                     guard !Task.isCancelled, !dependencies.isDemo else { return }
                     // Keep background league refreshes out of the pre-match request window.
-                    if selection != nil { break }
+                    while selection != nil {
+                        do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                        guard !Task.isCancelled, !dependencies.isDemo else { return }
+                    }
                     _ = try? await dependencies.standingsCache.refresh(league, provider: dependencies.provider)
                 }
                 do { try await Task.sleep(for: .seconds(4 * 3600)) } catch { return }
