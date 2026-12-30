@@ -42,38 +42,14 @@ jobs:
             if(app.attributes.bundleId!=='com.wilkoli0509spec.quietfootball')throw Error('App mismatch')
             const groups=await get('betaGroups?filter[app]='+app.id)
             const linked=async g=>(await get('betaGroups/'+g.id+'/relationships/builds?limit=200')).map(r=>recent.find(x=>x.id===r.id)?.attributes.version)
-            const external=groups.filter(g=>!g.attributes.isInternalGroup)
-            const group=external[0], a=group?.attributes
-            if(external.length!==1||!a.publicLinkEnabled||!a.publicLinkLimitEnabled||a.publicLinkLimit!==10||!(await linked(group)).includes('35'))throw Error('Group changed')
-            const x=recent.find(r=>r.attributes.version==='42')
-            if(!x||x.attributes.processingState!=='VALID'||x.attributes.expired)throw Error('Build not ready')
-            const version=await get('builds/'+x.id+'/preReleaseVersion')
-            if(version.attributes.version!=='0.1.6'||version.attributes.platform!=='IOS')throw Error('Version mismatch')
-            const build={type:'builds',id:x.id}
-            const detail=()=>get('builds/'+x.id+'/buildBetaDetail')
-            let d=await detail()
-            console.log('REPORT before',version.attributes.version,x.attributes.version,d.attributes.externalBuildState,d.attributes.autoNotifyEnabled)
-            if(!['READY_FOR_BETA_SUBMISSION','READY_FOR_BETA_TESTING','WAITING_FOR_BETA_REVIEW','IN_BETA_REVIEW','IN_BETA_TESTING'].includes(d.attributes.externalBuildState))throw Error('Review readiness')
-            if(d.attributes.externalBuildState==='READY_FOR_BETA_SUBMISSION'){
-             const notes=await get('builds/'+x.id+'/betaBuildLocalizations')
-             const zh=notes.find(n=>n.attributes.locale==='zh-Hans')
-             const attributes={whatsNew:'请测试首页日期横滑和长按日历、赛前近期战绩与交锋记录，以及首发和替补头像旁的换人箭头。也请留意比赛详情切换是否流畅。'}
-             if(!zh)await get('betaBuildLocalizations','POST',{data:{type:'betaBuildLocalizations',attributes:{...attributes,locale:'zh-Hans'},relationships:{build:{data:build}}}})
-             else if(!zh.attributes.whatsNew)await get('betaBuildLocalizations/'+zh.id,'PATCH',{data:{type:'betaBuildLocalizations',id:zh.id,attributes}})
+            for(const g of groups){
+             const a=g.attributes
+             console.log('REPORT group',a.isInternalGroup?'internal':'external',a.publicLinkEnabled,a.publicLinkLimitEnabled,a.publicLinkLimit,(await linked(g)).slice(0,6))
             }
-            if(!d.attributes.autoNotifyEnabled)await get('buildBetaDetails/'+d.id,'PATCH',{data:{type:'buildBetaDetails',id:d.id,attributes:{autoNotifyEnabled:true}}})
-            if(!(await linked(group)).includes('42'))await get('betaGroups/'+group.id+'/relationships/builds','POST',{data:[build]})
-            await sleep(5000)
-            d=await detail()
-            if(d.attributes.externalBuildState==='READY_FOR_BETA_SUBMISSION'){
-             const review=await get('betaAppReviewSubmissions','POST',{data:{type:'betaAppReviewSubmissions',relationships:{build:{data:build}}}})
-             console.log('REPORT submission',review.attributes?.betaReviewState)
+            for(const x of recent.slice(0,5)){
+             const d=await get('builds/'+x.id+'/buildBetaDetail')
+             console.log('REPORT status',x.attributes.version,x.attributes.processingState,d.attributes.internalBuildState,d.attributes.externalBuildState,d.attributes.autoNotifyEnabled)
             }
-            await sleep(8000)
-            d=await detail()
-            const verified=await linked(group)
-            console.log('REPORT final',verified.includes('42'),verified.includes('35'),d.attributes.internalBuildState,d.attributes.externalBuildState,d.attributes.autoNotifyEnabled)
-            if(!verified.includes('42'))throw Error('Group association pending')
           }
           JS
           node "$RUNNER_TEMP/asc.mjs"
