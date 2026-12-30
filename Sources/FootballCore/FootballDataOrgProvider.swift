@@ -258,9 +258,10 @@ extension FootballDataOrgProvider: MatchHistorySource {
         } else {
             path = "matches/\(match.id)/head2head"
         }
-        let response = try await client.read(FootballDataV4.Matches.self, path: path, query: query, ttl: 3 * 3600)
+        let response = try await client.readWithReceipt(FootballDataV4.Matches.self, path: path, query: query, ttl: 3 * 3600)
         let now = clock()
-        let rows = response.matches.compactMap { $0.summary(received: now) }
+        guard now.timeIntervalSince(response.received) < 86400 else { throw URLError(.resourceUnavailable) }
+        let rows = response.value.matches.compactMap { $0.summary(received: response.received) }
         return match.pastResults(rows, for: teamID, now: now)
     }
 }

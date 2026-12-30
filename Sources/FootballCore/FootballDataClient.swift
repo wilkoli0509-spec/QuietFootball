@@ -87,12 +87,17 @@ actor FootballDataClient {
 
     func read<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem] = [],
                                        ttl: TimeInterval, refresh: Bool = false) async throws -> T {
+        try await readWithReceipt(type, path: path, query: query, ttl: ttl, refresh: refresh).value
+    }
+
+    func readWithReceipt<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem],
+        ttl: TimeInterval, refresh: Bool = false) async throws -> (value: T, received: Date) {
         try Task.checkCancellation()
         let url = try url(for: path, query: query)
         let file = file(for: url)
         let cached = snapshot(for: url)
         if !refresh, let cached, Date().timeIntervalSince(cached.received) < ttl,
-           let value = try? Self.decode(type, cached.body) { return value }
+           let value = try? Self.decode(type, cached.body) { return (value, cached.received) }
 
         do {
             let task: Task<Snapshot, Error>
@@ -123,10 +128,10 @@ actor FootballDataClient {
             }
             let snapshot = try await task.value
             try Task.checkCancellation()
-            return try Self.decode(type, snapshot.body)
+            return (try Self.decode(type, snapshot.body), snapshot.received)
         } catch {
             try Task.checkCancellation()
-            if let cached { return try Self.decode(type, cached.body) }
+            if let cached { return (try Self.decode(type, cached.body), cached.received) }
             throw error
         }
     }
@@ -163,3 +168,4 @@ private final class SameOriginOnly: NSObject, URLSessionTaskDelegate {
         completionHandler(nil)
     }
 }
+
