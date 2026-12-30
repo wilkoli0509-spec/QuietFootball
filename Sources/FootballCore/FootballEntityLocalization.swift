@@ -38,7 +38,8 @@ public struct FootballEntityLocalization: Sendable {
 
     public func player(_ player: Player) -> String {
         nonempty(playerChineseNames[player.id]) ?? nonempty(player.zhHansName) ??
-            Self.pitchNames[player.id] ?? Self.playerNames[Self.key(player.officialName)] ?? player.officialName
+            Self.pitchNames[player.id] ?? Self.playerNames[Self.key(player.officialName)] ??
+            PlayerDisplayNames.entries[player.id]?[player.officialName] ?? player.officialName
     }
 
     public func venue(_ providerName: String?) -> String? {
