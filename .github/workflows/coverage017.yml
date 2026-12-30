@@ -1,0 +1,33 @@
+name: Collect football name variants for localization
+on:
+  push:
+    branches: [feat/quiet-017]
+    paths: [.github/workflows/coverage017.yml]
+permissions: {contents: read}
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: qf-match-cache
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          import glob,json,collections
+          d=collections.Counter()
+          def scan(x):
+              if isinstance(x,list):
+                  for v in x:scan(v)
+              if isinstance(x,dict):
+                  if 'officialName' in x and 'id' in x:d[(x['id'],x['officialName'])]+=1
+                  for v in x.values():scan(v)
+          for f in glob.glob('v1/*.json'):scan(json.load(open(f)))
+          print(len(d))
+          json.dump(d.most_common(),open('names.json','w'))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player-names
+          path: names.json
+          retention-days: 1
