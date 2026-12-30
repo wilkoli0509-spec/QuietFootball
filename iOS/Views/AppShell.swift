@@ -140,6 +140,9 @@ struct AppShell: View {
         .onGeometryChange(for: Bool.self, of: { $0.size.width >= 640 }) { room = $0 }
         .background(QuietSky().ignoresSafeArea())
         .tint(QuietStyle.accent)
+        .task {
+            await Task.detached(priority: .utility) { FootballEntityLocalization.preparePlayerNames() }.value
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active, !dependencies.isDemo,
                   !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
@@ -148,6 +151,8 @@ struct AppShell: View {
                 for league in leagues where !league.isChinaCompetition || dependencies.hasChinaFeed {
                     do { try await Task.sleep(for: .seconds(12)) } catch { return }
                     guard !Task.isCancelled, !dependencies.isDemo else { return }
+                    // Keep background league refreshes out of the pre-match request window.
+                    if selection != nil { break }
                     _ = try? await dependencies.standingsCache.refresh(league, provider: dependencies.provider)
                 }
                 do { try await Task.sleep(for: .seconds(4 * 3600)) } catch { return }

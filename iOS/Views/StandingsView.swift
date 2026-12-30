@@ -19,49 +19,55 @@ struct StandingsView: View {
     var leaguePicker: (() -> AnyView)? = nil
 
     var body: some View {
-        GeometryReader { geometry in
-            let regular = horizontalSizeClass == .regular
-            let tableWidth = regular ? min(geometry.size.width, 740) : geometry.size.width
-            let rowHeight = regular ? min(48, max(39, (geometry.size.height - 172) / 20)) : 34
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 0) {
-                    masthead
-                    if dependencies.isDemo { MockNotice() }
-                    if isVisualFixture {
-                        Text("界面验收样例 · 非真实积分")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 12).padding(.vertical, 4)
-                            .accessibilityIdentifier("standings-visual-fixture")
-                    }
-                    if let message = model.errorMessage, model.value?.isEmpty != false {
-                        ErrorRow(message: message) { Task { await reload(force: true) } }.padding(12)
-                    }
-                    if let rows = model.value, !rows.isEmpty {
-                        modeBar
-                        let showZones = hasPremierLeagueBaseline(rows)
-                        table(rows, width: tableWidth, rowHeight: rowHeight, showZones: showZones)
-                        if full {
-                            Text("牌数按已核实场次统计，缺失显示 —。")
-                                .font(.caption2).foregroundStyle(.secondary).padding(10)
-                        }
-                        tableFooter(count: rows.count, showZones: showZones)
-                    } else if model.errorMessage == nil {
-                        LoadingOrEmpty(loading: model.isLoading, title: "暂无积分榜", message: "稍后下拉刷新")
-                    }
-                }
-                .frame(maxWidth: tableWidth, alignment: .topLeading)
-                
-                .frame(maxWidth: .infinity, alignment: .top)
+        VStack(spacing: 0) {
+            if let leaguePicker {
+                QuietMasthead { leaguePicker() }
             }
-            .quietEntrance()
-            .contentMargins(.bottom, 88, for: .scrollContent)
-            .background(QuietSky().ignoresSafeArea())
-            .accessibilityIdentifier("standings-scroll")
-            .refreshable { await reload(force: true) }
-        }
-        
+            GeometryReader { geometry in
+                let regular = horizontalSizeClass == .regular
+                let tableWidth = regular ? min(geometry.size.width, 740) : geometry.size.width
+                let rowHeight = regular ? min(48, max(39, (geometry.size.height - 172) / 20)) : 34
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        masthead
+                        if dependencies.isDemo { MockNotice() }
+                        if isVisualFixture {
+                            Text("界面验收样例 · 非真实积分")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12).padding(.vertical, 4)
+                                .accessibilityIdentifier("standings-visual-fixture")
+                        }
+                        if let message = model.errorMessage, model.value?.isEmpty != false {
+                            ErrorRow(message: message) { Task { await reload(force: true) } }.padding(12)
+                        }
+                        if let rows = model.value, !rows.isEmpty {
+                            modeBar
+                            let showZones = hasPremierLeagueBaseline(rows)
+                            table(rows, width: tableWidth, rowHeight: rowHeight, showZones: showZones)
+                            if full {
+                                Text("牌数按已核实场次统计，缺失显示 —。")
+                                    .font(.caption2).foregroundStyle(.secondary).padding(10)
+                            }
+                            tableFooter(count: rows.count, showZones: showZones)
+                        } else if model.errorMessage == nil {
+                            LoadingOrEmpty(loading: model.isLoading, title: "暂无积分榜", message: "稍后下拉刷新")
+                        }
+                    }
+                    .frame(maxWidth: tableWidth, alignment: .topLeading)
 
+                    .frame(maxWidth: .infinity, alignment: .top)
+                }
+                .quietEntrance()
+                .contentMargins(.bottom, 88, for: .scrollContent)
+
+                .accessibilityIdentifier("standings-scroll")
+                .refreshable { await reload(force: true) }
+        }
+
+
+        }
+        .background(QuietSky().ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(leaguePicker == nil ? .automatic : .hidden, for: .navigationBar)
@@ -87,12 +93,12 @@ struct StandingsView: View {
                             .foregroundStyle(leagueColor)
                     }
                 }
-                .frame(width: 48, height: 48)
-                
+                .frame(width: 34, height: 34)
+
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(dependencies.localization.league(leagueID))
-                        .font(.title2.weight(.bold))
+                        .font(.headline)
                         .foregroundStyle(.primary)
                         .accessibilityAddTraits(.isHeader)
                     Text([region, season.map { "\($0) 赛季" }]
@@ -101,10 +107,10 @@ struct StandingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                if let leaguePicker { leaguePicker() }
+
             }
         }
-        .padding(.horizontal, 16).padding(.top, 5).padding(.bottom, 5)
+        .padding(.horizontal, 16).padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
 
     }
@@ -123,7 +129,7 @@ struct StandingsView: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        
+
         .overlay(alignment: .bottom) { Divider() }
     }
 

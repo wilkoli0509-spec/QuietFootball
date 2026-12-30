@@ -24,6 +24,11 @@ final class Quiet017Tests: XCTestCase {
         XCTAssertEqual(reused?.value["Yanis Kharbouch"], "哈尔布什")
         let unknown = Player(id: reused?.key ?? 0, officialName: "New Name", zhHansName: nil, nationality: nil, position: nil)
         XCTAssertEqual(local.player(unknown), "New Name")
+        func mapped(_ name: String) -> String {
+            local.player(Player(id: 12345, officialName: name, zhHansName: nil, nationality: nil, position: nil))
+        }
+        XCTAssertEqual(mapped("Jobe Bellingham"), "乔布·贝林厄姆")
+        XCTAssertEqual(mapped("Kharbouch"), "Kharbouch")
     }
 
     func testWarmHistoryHasNoExtraRequest() async throws {

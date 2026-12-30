@@ -17,28 +17,22 @@ struct MoreView: View {
             }
             List {
                 Section {
-            FootballLink(destination: .virtualMatch, select: select) {
-                Label("最终版界面预览（虚拟数据）", systemImage: "sportscourt")
-                    .accessibilityHint("打开一场虚构比赛，不会切换真实数据源。")
-            }
-            }
-            Section {
-            NavigationLink("数据来源") {
-                InfoPage(title: "数据来源", text: sourceDescription)
-            }
-            NavigationLink("关于我们") {
-                InfoPage(title: "关于我们", text: "静球 · V\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")\n为中国足球迷提供简洁、快速的足球比赛信息。无广告、无社区。")
-            }
-            NavigationLink("语言") { InfoPage(title: "语言", text: "简体中文\n当前版本仅支持简体中文。") }
-            NavigationLink("隐私政策") {
-                InfoPage(title: "隐私政策", text: "收藏球队保存在本机。比赛数据来自 football-data.org 和启用后的静球数据服务，并可在本机缓存。")
-            }
-            if dependencies.canRetry {
-                Button("数据源暂不可用 · 重试 football-data.org") { dependencies.retryConfiguredSource() }
-            } else if !dependencies.isDemo {
-                Text("比分时效取决于数据源").font(.footnote).foregroundStyle(.secondary)
-            }
-            }
+                    NavigationLink { InfoPage(title: "数据来源", text: sourceDescription) } label: { Label("数据来源", systemImage: "server.rack") }
+                    NavigationLink { InfoPage(title: "语言", text: "简体中文\n当前版本仅支持简体中文。") } label: { Label("语言", systemImage: "character.bubble") }
+                    NavigationLink { InfoPage(title: "隐私政策", text: "收藏球队保存在本机。比赛数据来自 football-data.org 和启用后的静球数据服务，并可在本机缓存。") } label: { Label("隐私政策", systemImage: "hand.raised") }
+                    NavigationLink { InfoPage(title: "关于我们", text: "静球 · V\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")\n为中国足球迷提供简洁、快速的足球比赛信息。无广告、无社区。") } label: { Label("关于我们", systemImage: "info.circle") }
+                }
+                Section {
+                    FootballLink(destination: .virtualMatch, select: select) {
+                        Label("最终版界面预览（虚拟数据）", systemImage: "sportscourt")
+                            .accessibilityHint("打开一场虚构比赛，不会切换真实数据源。")
+                    }
+                    if dependencies.canRetry {
+                        Button("数据源暂不可用 · 重试 football-data.org") { dependencies.retryConfiguredSource() }
+                    } else if !dependencies.isDemo {
+                        Text("比分时效取决于数据源").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             }
             .contentMargins(.top, 8, for: .scrollContent)
             .scrollContentBackground(.hidden).quietEntrance()

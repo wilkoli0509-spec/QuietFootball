@@ -37,9 +37,36 @@ public struct FootballEntityLocalization: Sendable {
     }
 
     public func player(_ player: Player) -> String {
-        nonempty(playerChineseNames[player.id]) ?? nonempty(player.zhHansName) ??
-            Self.pitchNames[player.id] ?? Self.playerNames[Self.key(player.officialName)] ??
-            PlayerDisplayNames.entries[player.id]?[player.officialName] ?? player.officialName
+        if let title = nonempty(playerChineseNames[player.id]) ?? nonempty(player.zhHansName) { return title }
+        if let known = Self.pitchNames[player.id] { return known }
+        let key = Self.key(player.officialName)
+        if let name = Self.playerNames[key] { return name }
+        if let exact = PlayerDisplayNames.entries[player.id]?[player.officialName] { return exact }
+        return Self.uniqueFullNames[key] ?? player.officialName
+    }
+
+    // Other providers use different IDs. Only reuse a complete multi-part name
+    // when it has a single owner. Never guess from an initial, surname or fragment.
+    private static let uniqueFullNames: [String: String] = {
+        var values: [String: String] = [:]
+        var owners: [String: Int] = [:]
+        var ambiguous = Set<String>()
+        for (id, aliases) in PlayerDisplayNames.entries {
+            for (name, label) in aliases {
+                let words = name.split(separator: " ")
+                guard words.count >= 2, words[0].count > 1, !name.contains(".") else { continue }
+                let normalized = key(name)
+                if let previous = owners[normalized], previous != id { ambiguous.insert(normalized) }
+                owners[normalized] = id
+                values[normalized] = label
+            }
+        }
+        for name in ambiguous { values.removeValue(forKey: name) }
+        return values
+    }()
+
+    public static func preparePlayerNames() {
+        _ = uniqueFullNames.count
     }
 
     public func venue(_ providerName: String?) -> String? {
