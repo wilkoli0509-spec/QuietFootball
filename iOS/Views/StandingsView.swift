@@ -54,6 +54,7 @@ struct StandingsView: View {
                 
                 .frame(maxWidth: .infinity, alignment: .top)
             }
+            .quietEntrance()
             .contentMargins(.bottom, 88, for: .scrollContent)
             .background(QuietSky().ignoresSafeArea())
             .accessibilityIdentifier("standings-scroll")
@@ -70,7 +71,7 @@ struct StandingsView: View {
             if let book = await MatchInsights.fetch(CardBook.self, group: "season", id: id),
                !Task.isCancelled, book.league == id { discipline = book }
         }
-        .task(id: leagueID) { await reload(clear: true) }
+        .task(id: leagueID) { await reload(clear: model.value == nil) }
     }
 
     private var masthead: some View {
@@ -103,7 +104,7 @@ struct StandingsView: View {
                 if let leaguePicker { leaguePicker() }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 5)
+        .padding(.horizontal, 16).padding(.top, 5).padding(.bottom, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
 
     }

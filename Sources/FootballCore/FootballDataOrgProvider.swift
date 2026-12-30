@@ -228,10 +228,25 @@ public struct FootballDataOrgProvider: FootballDataProvider {
 
 /// Optional history feed. Do not infer past results from future fixtures or live scores.
 public protocol MatchHistorySource: Sendable {
+    func cachedForm(before match: FootballMatch, teamID: Int) async -> [FootballMatch]?
+
     func history(before match: FootballMatch, teamID: Int?) async throws -> [FootballMatch]
 }
 
+public extension MatchHistorySource {
+    func cachedForm(before match: FootballMatch, teamID: Int) async -> [FootballMatch]? { nil }
+}
+
 extension FootballDataOrgProvider: MatchHistorySource {
+    public func cachedForm(before match: FootballMatch, teamID: Int) async -> [FootballMatch]? {
+        guard !match.leagueID.isChinaCompetition, teamID == match.home.id || teamID == match.away.id else { return nil }
+        let query = [URLQueryItem(name: "limit", value: "10"), URLQueryItem(name: "status", value: "FINISHED")]
+        guard let snapshot = await client.cachedWithReceipt(FootballDataV4.Matches.self, path: "teams/\(teamID)/matches", query: query),
+              clock().timeIntervalSince(snapshot.received) < 86400 else { return nil }
+        let rows = snapshot.value.matches.compactMap { $0.summary(received: snapshot.received) }
+        return match.pastResults(rows, for: teamID, now: clock())
+    }
+
     public func history(before match: FootballMatch, teamID: Int?) async throws -> [FootballMatch] {
         guard !match.leagueID.isChinaCompetition else { return [] }
         let path: String

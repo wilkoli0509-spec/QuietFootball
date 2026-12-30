@@ -639,6 +639,18 @@ final class NativeAcceptanceTests: XCTestCase {
         capture("zh-01-team-initials")
     }
 
+    func testTabsKeepSelectedDate() {
+        launch()
+        app.buttons["昨天"].tap()
+        XCTAssertTrue(app.buttons["match-1010"].waitForExistence(timeout: 10))
+        for tab in ["关注球队", "积分榜", "更多", "比分"] {
+            selectTab(tab)
+            capture("page-" + tab)
+        }
+        XCTAssertTrue(app.buttons["昨天"].isSelected)
+        XCTAssertTrue(app.buttons["match-1010"].waitForExistence(timeout: 10))
+    }
+
     func testDarkAppearanceAndMoreScope() {
         launch(dark: true)
         XCTAssertTrue(app.buttons["match-2010"].waitForExistence(timeout: 10))

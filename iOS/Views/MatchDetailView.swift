@@ -349,7 +349,7 @@ private struct PreMatchPreview: View {
                 Text(match.kickoff, style: .relative).monospacedDigit()
             }
             .accessibilityIdentifier("prematch-countdown")
-            .task(id: key) { await load() }
+
             if ranks.count == 2 {
                 ForEach(ranks) { row in
                     HStack {
@@ -362,10 +362,11 @@ private struct PreMatchPreview: View {
                 }
             }
         }
+        .task(id: key) { await load() }
         Section("近期战绩 · 最近五场可用赛果") {
             if !home.isEmpty { form(match.home, home) }
             if !away.isEmpty { form(match.away, away) }
-            if loading { Text("正在读取近期赛果…").font(.footnote).foregroundStyle(.secondary) }
+            if loading && (home.isEmpty || away.isEmpty) { Text("正在读取近期赛果…").font(.footnote).foregroundStyle(.secondary) }
             else if failed {
                 Button("部分战绩未能加载，点此重试") { attempt += 1 }
             } else if home.isEmpty || away.isEmpty {
@@ -456,19 +457,31 @@ private struct PreMatchPreview: View {
                 ranks = ordered(table)
             }
         }
+        async let standings: Void = loadTable()
         if let source = dependencies.provider as? any MatchHistorySource {
-            for id in [match.home.id, match.away.id] {
-                guard !Task.isCancelled else { return }
-                do {
-                    let rows = try await source.history(before: match, teamID: id)
-                    try Task.checkCancellation()
-                    if id == match.home.id { home = rows } else { away = rows }
-                } catch { if !Task.isCancelled { failed = true } }
-            }
+            async let first: Void = loadForm(source, team: match.home.id)
+            async let second: Void = loadForm(source, team: match.away.id)
+            _ = await (first, second)
+        }
+        if !Task.isCancelled { loading = false }
+        await standings
+    }
+
+    private func loadForm(_ source: any MatchHistorySource, team: Int) async {
+        if let rows = await source.cachedForm(before: match, teamID: team), !rows.isEmpty, !Task.isCancelled {
+            if team == match.home.id { home = rows } else { away = rows }
         }
         guard !Task.isCancelled else { return }
-        loading = false
-        if match.leagueID.hasStandings, let rows = try? await dependencies.standingsCache.refresh(match.leagueID, provider: dependencies.provider), !Task.isCancelled {
+        do {
+            let rows = try await source.history(before: match, teamID: team)
+            try Task.checkCancellation()
+            if team == match.home.id { home = rows } else { away = rows }
+        } catch { if !Task.isCancelled { failed = true } }
+    }
+
+    private func loadTable() async {
+        guard match.leagueID.hasStandings else { return }
+        if let rows = try? await dependencies.standingsCache.refresh(match.leagueID, provider: dependencies.provider), !Task.isCancelled {
             ranks = ordered(rows)
         }
     }

@@ -47,24 +47,14 @@ struct MatchesView: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 7) {
-                Image(systemName: "soccerball").font(.title.bold()).foregroundStyle(QuietStyle.accent)
-                Text("静球").font(.system(size: 26, weight: .heavy)).italic().tracking(1).fixedSize(horizontal: true, vertical: false)
-                ViewThatFits(in: .horizontal) {
-                    Text("QuietFootball").font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .italic().fixedSize()
-                    Text("QF").font(.subheadline.bold()).italic().fixedSize()
-                    Color.clear.frame(width: 0, height: 1)
-                }
-                Spacer(minLength: 2)
+            QuietMasthead {
                 if selectedOffset != 0 {
                     Button("今天") { chooseDay(0) }
                         .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                         .accessibilityLabel("回到今天")
                 }
             }
-            .lineLimit(1).minimumScaleFactor(0.75)
-            .padding(.horizontal, usesSidebarDates ? 12 : 18).padding(.vertical, 10)
+
             dateTabs.padding(.horizontal, 12).padding(.bottom, 4)
             GeometryReader { viewport in
             ScrollViewReader { reader in
@@ -93,6 +83,7 @@ struct MatchesView: View {
             .onChange(of: selectedOffset) { reader.scrollTo("top", anchor: .top) }
             }
             }
+            .quietEntrance()
             .simultaneousGesture(dateSwipeGesture)
             .refreshable { await reload() }
         }

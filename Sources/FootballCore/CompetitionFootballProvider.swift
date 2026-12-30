@@ -153,6 +153,11 @@ public struct CompetitionFootballProvider: FootballDataProvider {
 
 
 extension CompetitionFootballProvider: MatchHistorySource {
+    public func cachedForm(before match: FootballMatch, teamID: Int) async -> [FootballMatch]? {
+        let provider: (any FootballDataProvider)? = match.leagueID.isChinaCompetition ? china : europe
+        return await (provider as? any MatchHistorySource)?.cachedForm(before: match, teamID: teamID)
+    }
+
     public func history(before match: FootballMatch, teamID: Int?) async throws -> [FootballMatch] {
         let source: (any FootballDataProvider)? = match.leagueID.isChinaCompetition ? china : europe
         guard let available = source as? any MatchHistorySource else { return [] }

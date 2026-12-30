@@ -30,6 +30,7 @@ struct VirtualMatchView: View {
                 MatchDetailSections(detail: VirtualMatch.detail, localization: localization, panel: $panel, openPlayer: openPlayer)
             }
         }
+        .toolbar(.visible, for: .navigationBar)
         .navigationTitle("虚拟数据演示").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -257,3 +258,4 @@ struct MatchDetailHeader: View {
             .frame(maxWidth: .infinity, alignment: home ? .trailing : .leading)
     }
 }
+

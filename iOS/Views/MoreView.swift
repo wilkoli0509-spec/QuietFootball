@@ -10,11 +10,19 @@ struct MoreView: View {
         return "五大联赛和欧冠：Football data provided by the Football-Data.org API。\n\(china)\n比赛时间均为北京时间。比分时效取决于数据源。"
     }
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            QuietMasthead {
+                Text("v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            List {
+                Section {
             FootballLink(destination: .virtualMatch, select: select) {
                 Label("最终版界面预览（虚拟数据）", systemImage: "sportscourt")
                     .accessibilityHint("打开一场虚构比赛，不会切换真实数据源。")
             }
+            }
+            Section {
             NavigationLink("数据来源") {
                 InfoPage(title: "数据来源", text: sourceDescription)
             }
@@ -30,7 +38,14 @@ struct MoreView: View {
             } else if !dependencies.isDemo {
                 Text("比分时效取决于数据源").font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle("").navigationBarTitleDisplayMode(.inline)
+            }
+            }
+            .contentMargins(.top, 8, for: .scrollContent)
+            .scrollContentBackground(.hidden).quietEntrance()
+        }
+        .background(QuietSky().ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("").navigationBarTitleDisplayMode(.inline)
     }
 }
 @MainActor
@@ -39,6 +54,6 @@ private struct InfoPage: View {
     let text: String
     var body: some View {
         ScrollView { Text(text).frame(maxWidth: .infinity, alignment: .leading).padding() }
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
     }
 }

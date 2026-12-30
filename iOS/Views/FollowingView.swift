@@ -27,6 +27,11 @@ struct FollowingView: View {
         let waiting = !favorites.teamIDs.isEmpty && visible.isEmpty && model.errorMessage == nil &&
             (model.isLoading || model.value == nil || lastQuery != FollowingQuery(ids: favorites.teamIDs, window: window))
         VStack(spacing: 0) {
+            QuietMasthead {
+                Button { showTeams = true } label: {
+                    Label("管理球队", systemImage: "star.circle").font(.subheadline.weight(.medium))
+                }.frame(minHeight: 44)
+            }
             if dependencies.isDemo { MockNotice() }
             ScrollView {
                 VStack(spacing: 12) {
@@ -81,10 +86,11 @@ struct FollowingView: View {
                                                description: Text("已收藏球队在这段时间没有比赛"))
                     }
                 }.padding().animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: waiting)
-            }.background(Color(uiColor: .systemGroupedBackground)).refreshable { await reload(refresh: true) }
+            }.quietEntrance().refreshable { await reload(refresh: true) }
         }
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("管理球队") { showTeams = true } }
+        .toolbar(.hidden, for: .navigationBar)
+        .background(QuietSky().ignoresSafeArea())
         .sheet(isPresented: $showTeams) {
             NavigationStack { TeamSelectionView(dependencies: dependencies, favorites: favorites) }
         }

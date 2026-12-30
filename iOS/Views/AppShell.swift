@@ -80,7 +80,7 @@ struct AppShell: View {
             if split && (portrait || UIDevice.current.userInterfaceIdiom == .phone) && selectedTab == .standings {
                 VStack(spacing: 0) {
                     regularTabs
-                        .background(Color(uiColor: .systemGroupedBackground))
+                        .background(QuietSky())
                     standings
                 }
             } else if split {
@@ -138,6 +138,7 @@ struct AppShell: View {
         }
         .onGeometryChange(for: Bool.self, of: { $0.size.height > $0.size.width }) { portrait = $0 }
         .onGeometryChange(for: Bool.self, of: { $0.size.width >= 640 }) { room = $0 }
+        .background(QuietSky().ignoresSafeArea())
         .tint(QuietStyle.accent)
         .task(id: scenePhase) {
             guard scenePhase == .active, !dependencies.isDemo,

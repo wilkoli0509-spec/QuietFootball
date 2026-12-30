@@ -1,12 +1,12 @@
 name: Preview iPhone regression
 on:
   push:
-    branches: [feat/quiet-glass-016]
+    branches: [feat/quiet-017]
     paths: [.github/workflows/check016.yml]
 permissions: {contents: read}
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +18,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p=Path("Scripts/focused.sh")
-          cases = ['testMatchCalendarReturnsToTodayFromYesterday','testBlankSpaceSwipesChangeDaysInBothDirections','testMatchDatesDetailAndStandings','testPlayerProfilesFromTimelinePitchStartersAndBench']
+          cases = ["testTabsKeepSelectedDate","testMatchDatesDetailAndStandings","testDarkAppearanceAndMoreScope","testPlayerProfilesFromTimelinePitchStartersAndBench"]
           targets = ' '.join('-only-testing:QuietFootballUITests/NativeAcceptanceTests/'+x for x in cases)
           script=p.read_text().replace('test_exit=0','xcrun simctl bootstatus "$SIMULATOR_ID" -b\\nsleep 20\\ntest_exit=0'.replace('\\n',chr(10)))
           p.write_text(script.replace('CODE_SIGNING_ALLOWED=NO test','CODE_SIGNING_ALLOWED=NO '+targets+' test')+'\nxcrun xcresulttool export attachments --path "$result_path" --output-path TestResults/Screenshots || true\nexit "$test_exit"\n')

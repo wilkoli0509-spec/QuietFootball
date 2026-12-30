@@ -200,3 +200,41 @@ struct QuietSky: View {
         }.allowsHitTesting(false)
     }
 }
+
+struct QuietMasthead<Action: View>: View {
+    @ViewBuilder let action: () -> Action
+    var body: some View {
+            HStack(spacing: 7) {
+                Image(systemName: "soccerball").font(.title.bold()).foregroundStyle(QuietStyle.accent)
+                Text("静球").font(.system(size: 26, weight: .heavy)).italic().tracking(1).fixedSize(horizontal: true, vertical: false)
+                ViewThatFits(in: .horizontal) {
+                    Text("QuietFootball").font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .italic().fixedSize()
+                    Text("QF").font(.subheadline.bold()).italic().fixedSize()
+                    Color.clear.frame(width: 0, height: 1)
+                }
+                Spacer(minLength: 2)
+                action()
+            }
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .frame(minHeight: 44)
+            .padding(.horizontal, 16).padding(.vertical, 5)
+    }
+}
+
+private struct QuietPageEntrance: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var presented = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(presented || reduced ? 1 : 0.86)
+            .offset(y: presented || reduced ? 0 : 5)
+            .onAppear {
+                withAnimation(reduced ? nil : .easeOut(duration: 0.19)) { presented = true }
+            }
+            .onDisappear { presented = false }
+    }
+}
+extension View {
+    func quietEntrance() -> some View { modifier(QuietPageEntrance()) }
+}
