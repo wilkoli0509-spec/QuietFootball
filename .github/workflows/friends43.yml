@@ -1,0 +1,192 @@
+name: QuietFootball 0.1.7 Build 43 for TestFlight
+on:
+  push:
+    branches: [feat/quiet-017]
+    paths: [.github/workflows/friends43.yml]
+permissions:
+  contents: read
+concurrency:
+  group: quietfootball-testflight
+  cancel-in-progress: false
+jobs:
+  upload:
+    runs-on: xcode-27
+    env:
+      MARKETING_VERSION: '0.1.7'
+    timeout-minutes: 53
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cd2c57fc8d82b41fc38987e0f32e2ed22eb49064
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d6218ec710d12cfcb394088362d09384b1aa1b1e
+          path: pitch-cache
+          persist-credentials: false
+      - name: Prepare validated data and select SDK
+        run: |
+          python3 Scripts/bundle_pitch.py pitch-cache/v1
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import re,glob
+          print("DEVELOPER_DIR="+max((tuple(map(int,m.group(1).split('.'))),p) for p in glob.glob('/Applications/Xcode_27*.app') if (m:=re.fullmatch(r'/Applications/Xcode_([0-9.]+)\.app',p)))[1]+'/Contents/Developer')
+          PY
+      - name: Resolve app and next build
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          cat > "$RUNNER_TEMP/asc.mjs" <<'JS'
+          import {sign} from 'node:crypto'
+          import {appendFileSync} from 'node:fs'
+          const e=process.env, b=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+          async function get(path){
+            const now=Math.floor(Date.now()/1000)
+            const msg=b({alg:'ES256',kid:e.KEY_ID,typ:'JWT'})+'.'+b({iss:e.ISSUER_ID,iat:now-10,exp:now+600,aud:'appstoreconnect-v1'})
+            const jwt=msg+'.'+sign('sha256',Buffer.from(msg),{key:e.API_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url')
+            for(let i=0;i<4;i++){
+              const res=await fetch('https://api.appstoreconnect.apple.com/v1/'+path,{headers:{Authorization:'Bearer '+jwt},redirect:'error'})
+              if(res.ok)return (await res.json()).data
+              if(res.status!==429&&res.status<500)throw Error(path.split('?')[0]+' '+res.status)
+              await sleep(6000)
+            }
+            throw Error('App Store Connect unavailable')
+          }
+          const builds=id=>get('builds?filter[app]='+id+'&sort=-uploadedDate&limit=200')
+          if(!e.APP_ID){
+            const apps=(await get('apps?limit=200')).filter(a=>/quiet[. _-]*football|静球/i.test(a.attributes.bundleId+' '+a.attributes.name))
+            if(apps.length!==1)throw Error('Expected exactly one QuietFootball app, found '+apps.length)
+            const app=apps[0], recent=await builds(app.id)
+            if(!recent.length)throw Error('Missing build history')
+            if(app.attributes.bundleId!=='com.wilkoli0509spec.quietfootball')throw Error('App mismatch')
+            const n=43
+            const exists=recent.find(x=>x.attributes.version===String(n))
+            if(exists)appendFileSync(e.GITHUB_ENV,'ALREADY_SENT=yes\n')
+            else if(Math.max(...recent.map(x=>parseInt(x.attributes.version,10)))!==42)throw Error('Build history changed')
+            if(!Number.isSafeInteger(n))throw Error('Build version format')
+            if(!/^[a-z0-9.-]+$/i.test(app.attributes.bundleId))throw Error('Bundle format')
+            console.log('TestFlight build',n)
+            if(recent.find(x=>x.attributes.processingState==='VALID')?.attributes.usesNonExemptEncryption===false){
+              appendFileSync(e.GITHUB_ENV,'INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO\n')
+            }
+            appendFileSync(e.GITHUB_ENV,'APP_ID='+app.id+'\nBUNDLE_ID='+app.attributes.bundleId+'\nBUILD_NO='+n+'\n')
+          }else{
+            for(let i=0;i<40;i++){
+              const x=(await builds(e.APP_ID)).find(x=>x.attributes.version===e.BUILD_NO)
+              if(x){
+                const status=x.attributes.processingState
+                console.log('Build',e.BUILD_NO,status)
+                if(['FAILED','INVALID'].includes(status))throw Error('Apple processing rejected build')
+                if(status==='VALID'){
+                  const d=await get('builds/'+x.id+'/buildBetaDetail')
+                  const groups=await get('betaGroups?filter[app]='+e.APP_ID)
+                  let count=0
+                  for(const group of groups.filter(g=>g.attributes.isInternalGroup)){
+                    const links=await get('betaGroups/'+group.id+'/relationships/builds?limit=200')
+                    if(links.some(b=>b.id===x.id)) count++
+                  }
+                  console.log('Internal state',d.attributes.internalBuildState,'internal groups',count)
+                  console.log('External state',d.attributes.externalBuildState);if(count && d.attributes.internalBuildState==='IN_BETA_TESTING')process.exit(0)
+                }
+              }
+              await sleep(30000)
+            }
+            throw Error('Internal availability not verified')
+          }
+          JS
+          node "$RUNNER_TEMP/asc.mjs"
+      - name: Check required configuration
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          for name in TEAM_ID KEY_ID ISSUER_ID API_KEY; do
+            if [[ -z "${!name}" ]]; then echo "Missing GitHub Actions secret: $name" >&2; exit 2; fi
+          done
+          if [[ ! "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ || "$BUNDLE_ID" == com.example.* ]]; then
+            echo 'Enter the registered App Store Connect Bundle ID.' >&2
+            exit 2
+          fi
+          version="$(xcodebuild -version | awk '/^Xcode / { print $2 }')"
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "Xcode $version / iOS SDK $sdk"
+          if (( ${version%%.*} < 26 || ${sdk%%.*} < 26 )); then
+            echo 'App Store Connect requires Xcode 26 and iOS 26 SDK or later.' >&2
+            exit 2
+          fi
+      - name: Bundle optional football-data.org token and public relay URL
+        env:
+          FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          CHINA_FEED_BASE_URL: ${{ vars.CHINA_FEED_BASE_URL }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          def bundle(name, value):
+              if not value:
+                  return
+              asset = Path(f'iOS/Assets.xcassets/{name}.dataset')
+              asset.mkdir()
+              (asset / 'value').write_text(value)
+              (asset / 'Contents.json').write_text(json.dumps({
+                  'info': {'version': 1, 'author': 'xcode'},
+                  'data': [{'idiom': 'universal', 'filename': 'value'}]
+              }))
+          bundle('FootballDataToken', os.environ.get('FOOTBALL_DATA_TOKEN', '').strip())
+          relay = os.environ.get('CHINA_FEED_BASE_URL', '').strip()
+          parsed = urlsplit(relay)
+          if relay and (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment):
+              raise SystemExit('CHINA_FEED_BASE_URL must be a public HTTPS origin or base path with no credentials, query or fragment.')
+          bundle('ChinaFeedURL', relay)
+          PYTHON
+      - name: Archive, sign and upload to App Store Connect
+        if: env.ALREADY_SENT != 'yes' 
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key_dir="$(mktemp -d -t quietfootball-api-key)"
+          key_path="$key_dir/AuthKey_$KEY_ID.p8"
+          options_path="$key_dir/ExportOptions.plist"
+          trap 'rm -rf "$key_dir"' EXIT
+          printf '%s' "$API_KEY" > "$key_path"
+          python3 - "$options_path" <<'PY'
+          import os, plistlib, sys
+          with open(sys.argv[1], 'wb') as output:
+              plistlib.dump({'method': 'app-store-connect', 'destination': 'upload',
+                             'signingStyle': 'automatic', 'teamID': os.environ['TEAM_ID'],
+                             'manageAppVersionAndBuildNumber': False}, output)
+          PY
+          xcodebuild -project QuietFootball.xcodeproj -scheme QuietFootball \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/QuietFootball.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key_path" -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            "DEVELOPMENT_TEAM=$TEAM_ID" "PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE_ID" \
+            ${INFOPLIST_KEY_ITSAppUsesNonExemptEncryption:+INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO} CODE_SIGNING_ALLOWED=NO "CURRENT_PROJECT_VERSION=$BUILD_NO" "MARKETING_VERSION=$MARKETING_VERSION" archive
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/QuietFootball.xcarchive/Products/Applications/QuietFootball.app/Info.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/QuietFootball.xcarchive" \
+            -exportPath "$RUNNER_TEMP/QuietFootball-export" \
+            -exportOptionsPlist "$options_path" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key_path" -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+      - name: Verify Apple processing and internal group
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+        run: node "$RUNNER_TEMP/asc.mjs"
+
