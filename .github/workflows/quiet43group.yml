@@ -1,0 +1,55 @@
+name: QuietFootball TestFlight group check
+on:
+  push:
+    branches: [feat/quiet-017]
+    paths: [.github/workflows/quiet43group.yml]
+permissions: {}
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check distribution
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          API_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          cat > "$RUNNER_TEMP/asc.mjs" <<'JS'
+          import {sign} from 'node:crypto'
+          import {appendFileSync} from 'node:fs'
+          const e=process.env, b=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+          async function get(path,method="GET",body){
+            const now=Math.floor(Date.now()/1000)
+            const msg=b({alg:'ES256',kid:e.KEY_ID,typ:'JWT'})+'.'+b({iss:e.ISSUER_ID,iat:now-10,exp:now+600,aud:'appstoreconnect-v1'})
+            const jwt=msg+'.'+sign('sha256',Buffer.from(msg),{key:e.API_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url')
+            for(let i=0;i<4;i++){
+              const res=await fetch('https://api.appstoreconnect.apple.com/v1/'+path,{method,body:body?JSON.stringify(body):undefined,headers:{Authorization:'Bearer '+jwt,'Content-Type':'application/json'},redirect:'error'})
+              if(res.ok)return res.status===204?null:(await res.json()).data
+              if(method!=="GET")throw Error(method+" "+res.status+" "+JSON.stringify((await res.json()).errors?.map(x=>[x.code,x.title,x.detail?.slice(0,140)])))
+              if(res.status!==429&&res.status<500)throw Error(path.split('?')[0]+' '+res.status)
+              await sleep(6000)
+            }
+            throw Error('App Store Connect unavailable')
+          }
+          const builds=id=>get('builds?filter[app]='+id+'&sort=-uploadedDate&limit=200')
+          if(!e.APP_ID){
+            const apps=(await get('apps?limit=200')).filter(a=>/quiet[. _-]*football|静球/i.test(a.attributes.bundleId+' '+a.attributes.name))
+            if(apps.length!==1)throw Error('Expected exactly one QuietFootball app, found '+apps.length)
+            const app=apps[0], recent=await builds(app.id)
+            if(!recent.length)throw Error('Missing build history')
+            if(app.attributes.bundleId!=='com.wilkoli0509spec.quietfootball')throw Error('App mismatch')
+            const groups=await get('betaGroups?filter[app]='+app.id)
+            const linked=async g=>(await get('betaGroups/'+g.id+'/relationships/builds?limit=200')).map(r=>recent.find(x=>x.id===r.id)?.attributes.version)
+            for(const g of groups){
+             const a=g.attributes
+             console.log('REPORT group',a.isInternalGroup?'internal':'external',a.publicLinkEnabled,a.publicLinkLimitEnabled,a.publicLinkLimit,(await linked(g)).slice(0,6))
+            }
+            for(const x of recent.slice(0,5)){
+             const d=await get('builds/'+x.id+'/buildBetaDetail')
+             console.log('REPORT status',x.attributes.version,x.attributes.processingState,d.attributes.internalBuildState,d.attributes.externalBuildState,d.attributes.autoNotifyEnabled)
+            }
+          }
+          JS
+          node "$RUNNER_TEMP/asc.mjs"
