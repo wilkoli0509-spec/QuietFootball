@@ -52,6 +52,22 @@ final class NativeAcceptanceTests: XCTestCase {
         }
         XCTAssertTrue(label.waitForExistence(timeout: 5), "未找到详情内容：\(title)")
     }
+    func testSidebarDatesHaveEqualWidthAndSpacing() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        launch()
+        let yesterday = app.buttons["昨天"]
+        let today = app.buttons["今天"]
+        let tomorrow = app.buttons["明天"]
+        XCTAssertTrue(yesterday.isHittable && today.isHittable && tomorrow.isHittable)
+        XCTAssertTrue(today.isSelected)
+        XCTAssertEqual(yesterday.frame.width, today.frame.width, accuracy: 2)
+        XCTAssertEqual(today.frame.width, tomorrow.frame.width, accuracy: 2)
+        XCTAssertEqual(today.frame.midX - yesterday.frame.midX, tomorrow.frame.midX - today.frame.midX, accuracy: 2)
+        let sidebar = app.segmentedControls["sidebar-tabs"]
+        XCTAssertEqual(yesterday.frame.minX + tomorrow.frame.maxX, 2 * sidebar.frame.midX, accuracy: 4)
+        capture("00-sidebar-three-dates")
+    }
+
     func testMatchDatesDetailAndStandings() {
         launch()
         XCTAssertTrue(app.buttons["今天"].isSelected)

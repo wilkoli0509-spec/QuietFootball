@@ -38,10 +38,13 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
             matches = device["name"].startswith(model) if model in ("iPhone", "iPad") else device["name"] == model
             if device.get("isAvailable") and matches:
                 major = int(version.group(1))
-                items.append((major == sdk_major, major, device["name"], device["udid"]))
+                # On iPhone, prefer a standard simulator. The Duo test daemon
+                # timed out during app relaunch; explicit model selection still works.
+                standard = model != "iPhone" or "Duo" not in device["name"]
+                items.append((standard, major == sdk_major, major, device["name"], device["udid"]))
 if not items:
     sys.exit("请先安装 iOS 17+ 的 对应设备的模拟器运行时。")
-print(sorted(items, reverse=True)[0][3])
+print(sorted(items, reverse=True)[0][-1])
 ' "$SDK_MAJOR")"
 fi
 xcrun simctl list devices available | grep -F "$SIMULATOR_ID"

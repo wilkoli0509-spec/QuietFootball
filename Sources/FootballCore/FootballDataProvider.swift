@@ -2,6 +2,8 @@ import Foundation
 
 public protocol FootballDataProvider: Sendable {
     func matches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch]
+    func refreshMatches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch]
+    func refreshMatchDetail(id: Int) async throws -> MatchDetail
     func cachedMatches(on day: DateInterval) async -> [FootballMatch]?
     func standings(for leagueID: LeagueID) async throws -> [Standing]
     func matchDetail(id: Int) async throws -> MatchDetail
@@ -10,6 +12,10 @@ public protocol FootballDataProvider: Sendable {
 }
 public extension FootballDataProvider {
     func playerProfile(_ player: Player, teamID: Int) async -> Player { player }
+    func refreshMatches(in interval: DateInterval, teamIDs: Set<Int>?) async throws -> [FootballMatch] {
+        try await matches(in: interval, teamIDs: teamIDs)
+    }
+    func refreshMatchDetail(id: Int) async throws -> MatchDetail { try await matchDetail(id: id) }
     func cachedMatches(on day: DateInterval) async -> [FootballMatch]? { nil }
 }
 
@@ -43,6 +49,29 @@ public enum FootballCalendar {
                      end: day(offset: 8, relativeTo: now).start)
     }
 }
+public enum ScoreRefreshPolicy {
+    // The free feed can report kickoffs and full time late. Keep checking today even
+    // if the last snapshot had no live matches. Also follow late games across midnight.
+    public static func listInterval(day: DateInterval, matches: [FootballMatch], now: Date) -> TimeInterval? {
+        if matches.contains(where: { $0.status.isLive }) { return 45 }
+        let today = FootballCalendar.day(offset: 0, relativeTo: now)
+        if day.start == today.start { return 60 }
+        if day.end == today.start && matches.contains(where: {
+            $0.status == .scheduled && now.timeIntervalSince($0.kickoff) >= 0 && now.timeIntervalSince($0.kickoff) < 4 * 3_600
+        }) { return 60 }
+        return nil
+    }
+
+    public static func detailInterval(status: MatchStatus?, kickoff: Date?, now: Date) -> TimeInterval? {
+        guard let status else { return 60 }
+        if status == .finished || status == .cancelled { return nil }
+        if status == .scheduled, let kickoff {
+            return kickoff.timeIntervalSince(now) <= 300 ? 60 : 300
+        }
+        return CachePolicy.matchTTL(status: status)
+    }
+}
+
 public enum CachePolicy {
     public static func matchTTL(status: MatchStatus) -> TimeInterval {
         if status.isLive { return 45 }

@@ -69,12 +69,12 @@ actor FootballDataClient {
     }
 
     func read<T: Decodable & Sendable>(_ type: T.Type, path: String, query: [URLQueryItem] = [],
-                                       ttl: TimeInterval) async throws -> T {
+                                       ttl: TimeInterval, refresh: Bool = false) async throws -> T {
         try Task.checkCancellation()
         let url = try url(for: path, query: query)
         let file = file(for: url)
         let cached = snapshot(for: url)
-        if let cached, Date().timeIntervalSince(cached.received) < ttl,
+        if !refresh, let cached, Date().timeIntervalSince(cached.received) < ttl,
            let value = try? Self.decode(type, cached.body) { return value }
 
         do {
@@ -87,7 +87,7 @@ actor FootballDataClient {
                     defer { pending[url] = nil }
                     _ = await previous?.result
                     try await reserve()
-                    var request = URLRequest(url: url, timeoutInterval: 12)
+                    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
                     request.setValue(token, forHTTPHeaderField: "X-Auth-Token")
                     let (bytes, http) = try await transport(request)
                     if http.statusCode == 429 {
